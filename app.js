@@ -132,10 +132,10 @@ function renderErrorFallback(url, err) {
   const wrap = showErrorCard(url, err);
   const msg = err instanceof Error ? err.message : String(err);
   wrap.innerHTML = `
-    <div style="font-weight:800;">Gagal memuat data</div>
-    <div style="font-size:0.85rem;opacity:0.95;">URL: <code style="background:rgba(255,255,255,0.2);padding:1px 4px;border-radius:4px;">${esc(url)}</code></div>
-    <div style="font-size:0.85rem;opacity:0.95;word-break:break-all;">${esc(msg)}</div>
-    <button class="btn primary small" id="btnClearCacheReload" style="margin-top:6px;align-self:start;">Clear offline cache &amp; reload</button>
+    <div class="err-title">Gagal memuat data</div>
+    <div class="err-meta">URL: <code class="err-code">${esc(url)}</code></div>
+    <div class="err-meta err-break">${esc(msg)}</div>
+    <button class="btn primary small err-action" id="btnClearCacheReload">Clear offline cache &amp; reload</button>
   `;
   $("#btnClearCacheReload").onclick = async () => {
     if ("serviceWorker" in navigator) {
@@ -385,9 +385,9 @@ async function renderDrill() {
     [...state.user.mistakes].reverse().slice(0, 12).forEach((m) => {
       const el = document.createElement("div");
       el.className = "card card-small";
-      el.innerHTML = `<div style="font-size:0.8rem;color:var(--accent);font-weight:800;">${esc(m.day)}</div>
-        <div style="font-size:0.9rem;color:var(--text);white-space:pre-wrap;">${esc(m.q)}</div>
-        <div style="font-size:0.85rem;color:var(--text-muted);margin-top:4px;">Chose: ${esc(m.chosen)} \u2192 Correct: ${esc(m.correct)}</div>`;
+      el.innerHTML = `<div class="mistake-day">${esc(m.day)}</div>
+        <div class="mistake-q">${esc(m.q)}</div>
+        <div class="mistake-meta">Chose: ${esc(m.chosen)} \u2192 Correct: ${esc(m.correct)}</div>`;
       el.onclick = () => openDay(m.day);
       mList.appendChild(el);
     });
@@ -508,18 +508,18 @@ async function renderProgress() {
   const gateDone = gateDays.every((d) => !!state.user.done[d]);
   const cpDone = !!state.user.done["D42"];
   gate.innerHTML = `
-    <h3 style="margin-bottom:8px;">A2 &rarr; B1 Gate</h3>
-    <div style="display:flex;gap:10px;">
-      <div style="flex:1;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px;">
-        <div style="font-size:0.8rem;color:var(--text-muted);">D17\u2013D20 mini-exams</div>
-        <div style="font-size:1.1rem;font-weight:800;color:${gateDone ? "var(--success)" : "var(--text-muted)"}">${gateDone ? "PASSED" : "Pending"}</div>
+    <h3 class="gate-title">A2 &rarr; B1 Gate</h3>
+    <div class="gate-row">
+      <div class="gate-box">
+        <div class="gate-label">D17\u2013D20 mini-exams</div>
+        <div class="gate-val ${gateDone ? "ok" : "pending"}">${gateDone ? "PASSED" : "Pending"}</div>
       </div>
-      <div style="flex:1;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px;">
-        <div style="font-size:0.8rem;color:var(--text-muted);">D42 B1 Checkpoint</div>
-        <div style="font-size:1.1rem;font-weight:800;color:${cpDone ? "var(--success)" : "var(--text-muted)"}">${cpDone ? "PASSED" : "Pending"}</div>
+      <div class="gate-box">
+        <div class="gate-label">D42 B1 Checkpoint</div>
+        <div class="gate-val ${cpDone ? "ok" : "pending"}">${cpDone ? "PASSED" : "Pending"}</div>
       </div>
     </div>
-    <p class="subtle" style="margin-top:8px;">Reach B1 Checkpoint (D42) to unlock Month 2 on <a href="${esc(state.user.zertivaUrl || CONFIG.zertivaDefault)}" target="_blank" rel="noopener">Zertiva B1 Studio</a>.</p>
+    <p class="subtle gate-note">Reach B1 Checkpoint (D42) to unlock Month 2 on <a href="${esc(state.user.zertivaUrl || CONFIG.zertivaDefault)}" target="_blank" rel="noopener">Zertiva B1 Studio</a>.</p>
   `;
 }
 
@@ -740,10 +740,10 @@ function renderSchreiben(body, d) {
   const sol = d.solution || {};
   const band = it.word_band || sol.word_band || "";
   const target = it.word_target || sol.word_target || 0;
-  let html = `<div style="margin-bottom:8px;"><b>Task:</b> ${esc(it.task)}</div>`;
+  let html = `<div class="task-line"><b>Task:</b> ${esc(it.task)}</div>`;
   if (it.leitpunkte && it.leitpunkte.length) {
-    html += `<div style="margin:8px 0;"><b>Leitpunkte:</b><ul style="margin:4px 0 0 18px;">`;
-    it.leitpunkte.forEach((lp) => html += `<li style="margin:3px 0;">${esc(lp)}</li>`);
+    html += `<div class="leit-block"><b>Leitpunkte:</b><ul class="list-plain">`;
+    it.leitpunkte.forEach((lp) => html += `<li class="li-tight">${esc(lp)}</li>`);
     html += `</ul></div>`;
   }
   if (target) html += `<div class="word-counter" id="wcCounter">Target: about ${target} words (band ${band}) <span class="off" id="wcStatus">0 words</span></div>`;
@@ -760,7 +760,7 @@ function renderSchreiben(body, d) {
     sol.rubric.forEach((r) => html += `<tr><td>${esc(r.criterion)}</td><td>${r.points}</td><td>${esc(r.desc)}</td></tr>`);
     html += `</tbody></table></div>`;
   }
-  html += `<div style="margin-top:10px;"><button class="btn outline" id="btnCopyPrompt">Copy AI Correction Prompt</button></div>`;
+  html += `<div class="mt-10"><button class="btn outline" id="btnCopyPrompt">Copy AI Correction Prompt</button></div>`;
   body.innerHTML = html;
   $$(".keypad .btn[data-char]").forEach((b) => {
     b.onclick = () => window.insertChar(b.getAttribute("data-char"));
@@ -822,7 +822,7 @@ function renderSprechen(body, d) {
     html += `<span class="red-chip" data-de="${esc(r[0])}" data-en="${esc(r[1])}">${esc(r[0])}</span>`;
   });
   html += `</div>`;
-  html += `<div style="margin-top:10px;"><div class="model-wrap"><button class="btn outline" id="btnShowSample">Show Sample Answer</button>
+  html += `<div class="mt-10"><div class="model-wrap"><button class="btn outline" id="btnShowSample">Show Sample Answer</button>
     <div class="model-text" id="modelText">${esc((sol_answer(d) || ""))}</div></div></div>`;
   body.innerHTML = html;
   // timer
@@ -872,7 +872,7 @@ function checkLesen(it) {
     });
   });
   const fb = $("#lesenFeedback");
-  fb.innerHTML = `<div class="why show"><p><b>Score: ${correct} / ${qs.length}</b></p><p style="margin-top:6px;">${qs.map((q) => `<b>${q.item}:</b> ${esc(q.explanation)}`).join(" ")}</p></div>`;
+  fb.innerHTML = `<div class="why show"><p><b>Score: ${correct} / ${qs.length}</b></p><p class="mt-6">${qs.map((q) => `<b>${q.item}:</b> ${esc(q.explanation)}`).join(" ")}</p></div>`;
   if (correct < qs.length) {
     const err = document.createElement("div");
     err.className = "errorlog-chip";

@@ -75,3 +75,25 @@ h3 { font-size:0.95rem;display:flex;align-items:center;gap:6px;margin-bottom:8px
 .sep { color:var(--text-muted); }
 #offlineNote { margin-top:4px; }
 #quickDayBadge { display: inline-flex; align-items: center; gap: 6px; background: var(--primary-soft); color: var(--primary); font-size: 0.85rem; font-weight: 800; padding: 5px 12px; border-radius: var(--radius-pill); margin-bottom: 12px; }
+
+.hidden { display: none !important; }
+.mt-2 { margin-top: 2px; }
+.mt-4 { margin-top: 4px; }
+.mt-6 { margin-top: 6px; }
+.mt-8 { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
+.mt-16 { margin-top: 16px; }
+.mt-20 { margin-top: 20px; }
+.mt-24 { margin-top: 24px; }
+.options.mt-8 { margin-top: 8px; }
+.opt-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.radio-accent { accent-color: var(--primary); }
+.list-plain { margin: 4px 0 0 18px; }
+.li-tight { margin: 3px 0; }
+.err-title { font-weight: 800; }
+.err-meta { font-size: 0.85rem; opacity: 0.95; }
+.err-break { word-break: break-all; }
+.err-code { background: rgba(255,255,255,0.2); padding: 1px 4px; border-radius: 4px; }
+.err-action { margin-top: 6px; align-self: flex-start; }
+.ans-expl { margin-top: 4px; color: var(--text); }
+.error-fallback { background: var(--danger); color: #fff; padding: 12px 14px; border-radius: 10px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }

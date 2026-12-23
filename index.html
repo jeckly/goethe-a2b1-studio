@@ -77,11 +77,11 @@
     <section id="view-drill" class="view">
       <h2><span class="kicker">Drill</span> Fix Weak Spots</h2>
       <input type="text" class="search-box" id="drillSearch" placeholder="Search bridges or mistakes&hellip;">
-      <h3 style="margin:14px 0 6px 0;">Retry Mistakes Queue</h3>
+      <h3 class="h3-gap">Retry Mistakes Queue</h3>
       <div id="mistakesList" class="card-list"></div>
-      <h3 style="margin:20px 0 6px 0;">German &harr; English Bridge</h3>
+      <h3 class="h3-gap-lg">German &harr; English Bridge</h3>
       <div id="bridgeList" class="card-list"></div>
-      <h3 style="margin:20px 0 6px 0;">Active Production Journal</h3>
+      <h3 class="h3-gap-lg">Active Production Journal</h3>
       <div id="journalList" class="journal-list"></div>
     </section>
 
@@ -111,9 +111,9 @@
       <div class="section">
         <h3>Theme &amp; Audio</h3>
         <div class="toggles"><label>Dark mode</label><label class="switch" id="themeSwitch"></label></div>
-        <label style="font-size:0.9rem;color:var(--text-muted);">German voice (Web Speech)</label>
-        <select id="voiceSelect" style="width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px 12px;color:var(--text);"></select>
-        <div style="display:flex;gap:8px;margin-top:8px;">
+        <label class="font-sm text-muted">German voice (Web Speech)</label>
+        <select id="voiceSelect" class="voice-select"></select>
+        <div class="flex-row mt-8">
           <button class="btn outline small" id="rateMinus">0.75x</button>
           <button class="btn outline small" id="rateOne">1.0x</button>
           <button class="btn outline small" id="ratePlus">0.85x</button>
@@ -123,31 +123,29 @@
       </div>
       <div class="section">
         <h3>Backup &amp; Reset</h3>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+<div class="flex-row-wrap">
           <button class="btn outline" id="btnExportJson">Export JSON</button>
           <button class="btn outline" id="btnShareJson">Share Backup JSON</button>
           <button class="btn outline" id="btnExportCsv">Export CSV</button>
-          <button class="btn outline" id="btnImportJson">Import JSON</button>
-          <input type="file" id="fileImport" accept=".json" class="hidden">
         </div>
         <button class="btn outline" id="btnRefreshSw">Offline Cache Refresh</button>
         <button class="btn outline" id="btnInstallApp">Install App (PWA)</button>
-        <button class="btn" id="btnReset" style="color:var(--danger);border-color:var(--danger);">Double-Confirm Reset</button>
-      </div>
-      <div id="resetConfirm" class="hidden mt-8">
+<button class="btn outline danger" id="btnReset">Double-Confirm Reset</button>
+        <div id="resetConfirm" class="hidden mt-8">
         <p class="subtle">Type <b>RESET</b> to erase all local progress.</p>
         <input type="text" id="resetInput" placeholder="RESET">
         <button class="btn danger small" id="btnConfirmReset">Confirm Reset</button>
+        </div>
       </div>
-      <div class="section" style="margin-top:14px;">
+      <div class="section mt-14">
         <h3>Sub-Apps &amp; Connections</h3>
         <p class="subtle">Same progress, shared localStorage. Open any entry point.</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="flex-row-wrap">
           <a href="/" class="btn outline">Full Studio (/)</a>
           <a href="/quick/" class="btn outline">5-Min Quick (/quick/)</a>
           <a href="/bridge/" class="btn outline">Bridge Clinic (/bridge/)</a>
         </div>
-        <div style="margin-top:6px;">
+        <div class="mt-6">
           <a href="https://zertiva-b1.vercel.app" target="_blank" rel="noopener noreferrer" class="btn outline">Open Zertiva B1 (Separate App)</a>
         </div>
       </div>
@@ -165,13 +163,13 @@
         <h3>30-Minute A2 Learning Theory</h3>
         <div id="runnerTheoryBody"></div>
       </div>
-      <div class="card" style="margin-top:12px;">
+      <div class="card mt-12">
         <h3>Tag Day</h3>
-        <div style="display:flex;gap:8px;">
+        <div class="flex-row">
           <button class="btn outline" id="btnMarkLazy">&#9881; Mark Lazy 5m Done</button>
           <button class="btn primary" id="btnMarkDone">&#10003; Mark Day Done</button>
         </div>
-        <div id="errorTags" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;"></div>
+        <div id="errorTags" class="flex-row-wrap mt-8 gap-6"></div>
         <div id="runnerToast" class="toast"></div>
       </div>
     </section>

@@ -69,8 +69,7 @@ function renderErrorFallback(url, err) {
   if (!wrap) {
     const el = document.createElement("div");
     el.id = "errorFallback";
-    el.className = "card";
-    el.style.cssText = "background:var(--danger);color:#fff;padding:12px 14px;border-radius:10px;margin:10px 0;display:flex;flex-direction:column;gap:8px;";
+    el.className = "card error-fallback";
     document.body.insertAdjacentElement("afterbegin", el);
     return el;
   }
@@ -82,10 +81,10 @@ function showErrorCard(url, err) {
   const wrap = renderErrorFallback(url, err);
   const msg = err instanceof Error ? err.message : String(err);
   wrap.innerHTML = `
-    <div style="font-weight:800;">Gagal memuat data</div>
-    <div style="font-size:0.85rem;opacity:0.95;">URL: <code style="background:rgba(255,255,255,0.2);padding:1px 4px;border-radius:4px;">${esc(url)}</code></div>
-    <div style="font-size:0.85rem;opacity:0.95;word-break:break-all;">${esc(msg)}</div>
-    <button class="btn primary small" id="btnClearCacheReload" style="margin-top:6px;align-self:start;">Clear offline cache &amp; reload</button>
+    <div class="err-title">Gagal memuat data</div>
+    <div class="err-meta">URL: <code class="err-code">${esc(url)}</code></div>
+    <div class="err-meta err-break">${esc(msg)}</div>
+    <button class="btn primary small err-action" id="btnClearCacheReload">Clear offline cache &amp; reload</button>
   `;
   $("#btnClearCacheReload").onclick = async () => {
     if ("serviceWorker" in navigator) {
@@ -140,8 +139,8 @@ function renderLibrary() {
   });
 
   const empty = $("#bridgeEmpty");
-  if (filtered.length === 0) { list.innerHTML = ""; empty.style.display = "block"; return; }
-  empty.style.display = "none";
+  if (filtered.length === 0) { list.innerHTML = ""; empty.classList.add("hidden"); return; }
+  empty.classList.remove("hidden");
   filtered.forEach((c) => {
     const el = document.createElement("div");
     el.className = "bridge-card";
@@ -206,8 +205,8 @@ function buildClinicOptions(item) {
 function renderClinic() {
   const card = $("#clinicCard");
   const result = $("#clinicResult");
-  result.style.display = "none";
-  card.style.opacity = "1";
+  result.classList.add("hidden");
+  card.classList.remove("dim");
   state.clinicAnswered = false;
 
   const item = currentClinicItem();
@@ -218,9 +217,9 @@ function renderClinic() {
       : (state.clinic.length > 0 && state.clinic.every((i) => done.has(i.id))
         ? `All ${state.clinic.length} items cleared!`
         : "Nothing left to review.");
-    card.innerHTML = `<div style="text-align:center;padding:24px;">
+    card.innerHTML = `<div class="center-box">
       <div class="subtle">${msg}</div>
-      <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+      <div class="center-actions">
         <button class="btn primary small" id="btnRetryWrong">${state.clinicMode === "wrong" ? "Back to All" : "Retry Wrong"}</button>
       </div>
     </div>`;
@@ -236,22 +235,22 @@ function renderClinic() {
 
   state.clinicOptions = buildClinicOptions(item);
   const options = state.clinicOptions.map((text) =>
-    `<label style="display:flex;align-items:flex-start;gap:8px;width:100%;margin-top:6px;">
-      <input type="radio" name="clinicAns" value="${esc(text).replace(/"/g, "&quot;")}" style="margin-top:4px;">
-      <span style="flex:1;">${esc(text)}</span>
+    `<label class="opt-row">
+      <input type="radio" name="clinicAns" value="${esc(text).replace(/"/g, "&quot;")}">
+      <span>${esc(text)}</span>
     </label>`
   ).join("");
 
-  const html = `<div class="card clinic-card">
-    <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
-      <span class="badge" style="padding:2px 8px;border-radius:6px;background:var(--surface-2);color:var(--text-muted);font-size:0.75rem;">${esc(item.level)}</span>
-      <span class="badge" style="padding:2px 8px;border-radius:6px;background:var(--surface-2);color:var(--text-muted);font-size:0.75rem;">${esc(item.topic)}</span>
-      <span class="badge" style="padding:2px 8px;border-radius:6px;background:var(--surface-2);color:var(--text-muted);font-size:0.75rem;">${clinicDoneSet().size} / ${state.clinic.length} cleared</span>
+  const html = `<div class="clinic-card">
+    <div class="clinic-head">
+      <span class="badge">${esc(item.level)}</span>
+      <span class="badge">${esc(item.topic)}</span>
+      <span class="badge">${clinicDoneSet().size} / ${state.clinic.length} cleared</span>
     </div>
-    <div style="font-size:1.05rem;color:var(--danger);font-weight:700;line-height:1.6;">${esc(item.wrong)}</div>
-    <div style="margin-top:10px;"><b style="color:var(--text-muted);">Which sentence is grammatically correct?</b></div>
+    <div class="clinic-wrong">${esc(item.wrong)}</div>
+    <div class="clinic-prompt"><b>Which sentence is grammatically correct?</b></div>
     ${options}
-    <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;">
+    <div class="clinic-actions">
       <button class="btn primary small" id="btnCheckClinic">Check Answer</button>
     </div>
   </div>`;
@@ -305,13 +304,13 @@ function checkClinic() {
 
   const result = $("#clinicResult");
   result.innerHTML = `<div class="verdict ${ok ? "correct" : "wrong"}">${ok ? "&#10004; Correct" : "&#10007; Not quite"}</div>
-    <div style="margin-top:8px;"><b>Your choice:</b> ${esc(chosen)}</div>
-    <div style="margin-top:6px;"><b>Correct:</b> ${esc(item.correct)}</div>
-    <div style="margin-top:6px;"><b>Topic:</b> ${esc(item.topic)}</div>
-    <div style="margin-top:6px;"><b>Explanation:</b> ${esc(item.explanation)}</div>
-    <div style="margin-top:10px;display:flex;flex-direction:column;gap:4px;">${rows}</div>`;
-  result.style.display = "block";
-  card.style.opacity = "0.4";
+    <div class="result-row"><b>Your choice:</b> ${esc(chosen)}</div>
+    <div class="result-row"><b>Correct:</b> ${esc(item.correct)}</div>
+    <div class="result-row"><b>Topic:</b> ${esc(item.topic)}</div>
+    <div class="result-row"><b>Explanation:</b> ${esc(item.explanation)}</div>
+    <div class="result-rows">${rows}</div>`;
+  result.classList.remove("hidden");
+  card.classList.add("dim");
 }
 
 function saveUser() {

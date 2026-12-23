@@ -60,8 +60,7 @@ function renderErrorFallback(url, err) {
   if (!wrap) {
     const el = document.createElement("div");
     el.id = "errorFallback";
-    el.className = "card";
-    el.style.cssText = "background:var(--danger);color:#fff;padding:12px 14px;border-radius:10px;margin:10px 0;display:flex;flex-direction:column;gap:8px;";
+    el.className = "card error-fallback";
     document.body.insertAdjacentElement("afterbegin", el);
     return el;
   }
@@ -73,10 +72,10 @@ function showErrorCard(url, err) {
   const wrap = renderErrorFallback(url, err);
   const msg = err instanceof Error ? err.message : String(err);
   wrap.innerHTML = `
-    <div style="font-weight:800;">Gagal memuat data</div>
-    <div style="font-size:0.85rem;opacity:0.95;">URL: <code style="background:rgba(255,255,255,0.2);padding:1px 4px;border-radius:4px;">${esc(url)}</code></div>
-    <div style="font-size:0.85rem;opacity:0.95;word-break:break-all;">${esc(msg)}</div>
-    <button class="btn primary small" id="btnClearCacheReload" style="margin-top:6px;align-self:start;">Clear offline cache &amp; reload</button>
+    <div class="err-title">Gagal memuat data</div>
+    <div class="err-meta">URL: <code class="err-code">${esc(url)}</code></div>
+    <div class="err-meta err-break">${esc(msg)}</div>
+    <button class="btn primary small err-action" id="btnClearCacheReload">Clear offline cache &amp; reload</button>
   `;
   $("#btnClearCacheReload").onclick = async () => {
     if ("serviceWorker" in navigator) {
@@ -156,9 +155,9 @@ function renderStep1() {
     html += `<div class="exam-text">${esc(text.slice(0, 180))}${text.length > 180 ? " …" : ""}</div>`;
     if (it.questions?.length) {
       const q = it.questions[0];
-      html += `<div class="options" style="margin-top:8px;"><div class="option"><span class="label">${esc(q.q)}</span>`;
+      html += `<div class="options mt-8"><div class="option"><span class="label">${esc(q.q)}</span>`;
       q.options.forEach((opt, j) => {
-        html += `<label style="display:flex;align-items:center;gap:8px;margin-top:4px;"><input type="radio" name="q0" value="${j}" style="accent-color:var(--primary);"><span>${esc(opt)}</span></label>`;
+        html += `<label class="opt-row"><input type="radio" name="q0" value="${j}" class="radio-accent"><span>${esc(opt)}</span></label>`;
       });
       html += `</div></div>`;
       state.dayPayload._quickCorrect = q.answer;
@@ -174,9 +173,9 @@ function renderStep1() {
     }
     if (it.questions?.length) {
       const q = it.questions[0];
-      html += `<div class="options" style="margin-top:8px;"><div class="option"><span class="label">${esc(q.q)}</span>`;
+      html += `<div class="options mt-8"><div class="option"><span class="label">${esc(q.q)}</span>`;
       q.options.forEach((opt, j) => {
-        html += `<label style="display:flex;align-items:center;gap:8px;margin-top:4px;"><input type="radio" name="q0" value="${j}" style="accent-color:var(--primary);"><span>${esc(opt)}</span></label>`;
+        html += `<label class="opt-row"><input type="radio" name="q0" value="${j}" class="radio-accent"><span>${esc(opt)}</span></label>`;
       });
       html += `</div></div>`;
       state.dayPayload._quickCorrect = q.answer;
@@ -184,20 +183,20 @@ function renderStep1() {
     }
     // TTS play button for first line
     if (transcript.length && "speechSynthesis" in window) {
-      html += `<div style="margin-top:8px;"><button class="btn outline small" id="btnPlayQuick">&#9654; Play first line</button></div>`;
+      html += `<div class="mt-8"><button class="btn outline small" id="btnPlayQuick">&#9654; Play first line</button></div>`;
     }
   } else if (mod === "schreiben") {
     html += `<div><b>Task:</b> ${esc(it.task || "")}</div>`;
     if (it.leitpunkte?.length) {
-      html += `<div style="margin-top:6px;"><b>Leitpunkte:</b><ul style="margin:4px 0 0 18px;">`;
-      it.leitpunkte.slice(0, 2).forEach((lp) => html += `<li style="margin:3px 0;">${esc(lp)}</li>`);
+      html += `<div class="mt-2"><b>Leitpunkte:</b><ul class="list-plain">`;
+      it.leitpunkte.slice(0, 2).forEach((lp) => html += `<li class="li-tight">${esc(lp)}</li>`);
       html += `</ul></div>`;
     }
   } else if (mod === "sprechen") {
     html += `<div><b>Part 1 prompts:</b></div>`;
     if (it.teil1?.length) {
-      html += `<ul style="margin:4px 0 0 18px;">`;
-      it.teil1.slice(0, 2).forEach((p) => html += `<li style="margin:3px 0;">${esc(p)}</li>`);
+      html += `<ul class="list-plain">`;
+      it.teil1.slice(0, 2).forEach((p) => html += `<li class="li-tight">${esc(p)}</li>`);
       html += `</ul>`;
     }
   } else {
@@ -224,8 +223,7 @@ function renderStep1() {
 
   // Reveal setup
   const wrap = $("#quickRevealWrap");
-  if (state.dayPayload._quickCorrect !== undefined) wrap.style.display = "block";
-  else wrap.style.display = "none";
+  wrap.classList.toggle("hidden", state.dayPayload._quickCorrect === undefined);
 }
 
 function showAnswer() {
@@ -236,7 +234,7 @@ function showAnswer() {
   const ok = chosen === correct;
   const ans = $("#quickAnswer");
   ans.innerHTML = `<div class="${ok ? "ok" : "wrong"}">${ok ? "&#10004; Correct" : "&#10007; Wrong"}</div>
-    <div style="margin-top:4px;color:var(--text);">${esc(expl || "")}</div>`;
+    <div class="ans-expl">${esc(expl || "")}</div>`;
   ans.classList.add("show");
 }
 

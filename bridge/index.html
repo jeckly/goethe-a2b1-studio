@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#10b981">
+<title>Goethe Study &mdash; Bridge Clinic</title>
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="icon" sizes="192x192" href="../icons/icon-192.png">
+<link rel="stylesheet" href="bridge.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="brand"><div class="dot"></div>Goethe Study</div>
+  <div class="header-right">
+    <button class="icon-btn" id="btnTheme" title="Toggle dark/light">&#9728;</button>
+    <a href="/" class="icon-btn" title="Full Studio">&#127968;</a>
+    <a href="/quick/" class="icon-btn" title="5-Min Quick">&#9881;</a>
+  </div>
+</header>
+
+<div class="app">
+  <section id="view-bridge" class="view active">
+    <h2><span class="kicker">Bridge Clinic</span></h2>
+
+    <!-- Tab bar -->
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="library">Bridge Library</button>
+      <button class="tab-btn" data-tab="clinic">Error Clinic</button>
+    </div>
+
+    <!-- Tab 1: Bridge Library -->
+    <div id="tab-library" class="tab-panel active">
+      <div class="bridge-filters">
+        <div class="filter-row">
+          <label>Level:
+            <select id="filterLevel">
+              <option value="">All</option>
+              <option value="A2">A2</option>
+              <option value="A2+">A2+</option>
+              <option value="B1">B1</option>
+            </select>
+          </label>
+          <label>Topic:
+            <select id="filterTopic">
+              <option value="">All</option>
+            </select>
+          </label>
+        </div>
+        <div class="filter-row">
+          <input type="search" id="searchBridge" placeholder="Search German / English / note&hellip;" aria-label="Search bridge cards">
+        </div>
+      </div>
+      <div id="bridgeList" class="card-list"></div>
+      <div id="bridgeEmpty" class="empty" style="display:none;">No matches.</div>
+    </div>
+
+    <!-- Tab 2: Error Clinic -->
+    <div id="tab-clinic" class="tab-panel">
+      <p class="subtle" style="margin-bottom:10px;">Spot the mistake &rarr; tap the correct category/fix &rarr; see explanation.</p>
+      <div id="clinicCard" class="card"></div>
+      <div id="clinicResult" class="result" style="display:none;"></div>
+      <div class="clinic-controls" style="margin-top:10px;display:flex;gap:8px;justify-content:center;">
+        <button class="btn outline" id="btnNextMistake">Next</button>
+        <button class="btn outline" id="btnRetryWrong">Retry Wrong</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<footer class="app-footer">
+  <div class="footer-links">
+    <a href="/" class="footer-link">Full Studio (/)</a>
+    <span class="sep">&middot;</span>
+    <a href="/quick/" class="footer-link">5-Min Quick (/quick/)</a>
+    <span class="sep">&middot;</span>
+    <a href="https://zertiva-b1.vercel.app" target="_blank" rel="noopener noreferrer" class="footer-link">Zertiva B1 (Separate App)</a>
+  </div>
+  <p class="subtle">Shared progress with Full Studio via localStorage. Works offline after first visit.</p>
+</footer>
+
+<script src="bridge.js"></script>
+</body>
+</html>

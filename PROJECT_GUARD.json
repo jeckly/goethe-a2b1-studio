@@ -1,0 +1,8 @@
+{
+  "intended_vercel_project": "goethe-a2b1-studio",
+  "forbidden_projects": [
+    "zertiva-b1",
+    "goethemeister"
+  ],
+  "notes": "Deploy guard metadata. Never target zertiva-b1 or goethemeister."
+}

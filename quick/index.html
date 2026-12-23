@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#10b981">
+<title>Goethe Study &mdash; 5-Min Quick</title>
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="icon" sizes="192x192" href="../icons/icon-192.png">
+<link rel="stylesheet" href="quick.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="brand"><div class="dot"></div>Goethe Study</div>
+  <div class="header-right">
+    <button class="icon-btn" id="btnTheme" title="Toggle dark/light">&#9728;</button>
+    <a href="/" class="icon-btn" title="Full Studio">&#127968;</a>
+  </div>
+</header>
+
+<div class="app">
+  <section id="view-quick" class="view active">
+    <h2><span class="kicker">5-Minute Quick</span> <span id="quickDate"></span></h2>
+    <div id="quickDayBadge">D&mdash;</div>
+
+    <!-- Step 1: Quick German item -->
+    <div class="card step">
+      <h3><span class="step-num">1</span> Quick German Item <span id="quickModule" class="subtle"></span></h3>
+      <div id="quickItem"></div>
+      <div id="quickRevealWrap" style="margin-top:8px;display:none;">
+        <button class="btn outline small" id="btnReveal">Reveal answer</button>
+        <div id="quickAnswer" class="answer"></div>
+      </div>
+    </div>
+
+    <!-- Step 2: Bridge contrast -->
+    <div class="card step">
+      <h3><span class="step-num">2</span> German &harr; English Bridge <button class="btn outline small" id="btnAnother">Another tip</button></h3>
+      <div id="quickBridge"></div>
+    </div>
+
+    <!-- Step 3: Sentence box -->
+    <div class="card step">
+      <h3><span class="step-num">3</span> Write One German Sentence</h3>
+      <p class="subtle" id="quickSentPrompt">Use today&rsquo;s phrase in your own sentence.</p>
+      <textarea id="quickSentArea" class="write-area" placeholder="Write your German sentence here&hellip;"></textarea>
+      <div class="keypad">
+        <button class="btn" data-char="\u00e4">&#228;</button>
+        <button class="btn" data-char="\u00f6">&#246;</button>
+        <button class="btn" data-char="\u00fc">&#252;</button>
+        <button class="btn" data-char="\u00df">&#223;</button>
+      </div>
+    </div>
+
+    <div class="win-wrap" style="margin-top:14px;">
+      <button class="btn primary" id="btnWinDone">Mark 5-Min Win Done &#10003;</button>
+    </div>
+    <div id="quickToast" class="toast"></div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<footer class="app-footer">
+  <div class="footer-links">
+    <a href="/" class="footer-link">Full Studio (/)</a>
+    <span class="sep">&middot;</span>
+    <a href="/bridge/" class="footer-link">Bridge Clinic (/bridge/)</a>
+    <span class="sep">&middot;</span>
+    <a href="https://zertiva-b1.vercel.app" target="_blank" rel="noopener noreferrer" class="footer-link">Zertiva B1 (Separate App)</a>
+  </div>
+  <p class="subtle" id="offlineNote">Shared progress with Full Studio via localStorage. Works offline after first visit (service worker pre-caches shell).</p>
+</footer>
+
+<script src="quick.js"></script>
+</body>
+</html>

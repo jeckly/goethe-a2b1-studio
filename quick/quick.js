@@ -22,7 +22,6 @@ const ls = {
 /* ---------------- config ---------------- */
 const CONFIG = {
   startDate: "2026-12-21",
-  totalDays: 49,
 };
 
 /* ---------------- state ---------------- */
@@ -44,6 +43,55 @@ const toast = (msg, ms = 2000) => {
   if (el) { el.textContent = msg; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), ms); }
 };
 
+async function fetchJson(p) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch(p, { cache: "no-cache", signal: ctrl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status + " " + p);
+    return r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function renderErrorFallback(url, err) {
+  const wrap = document.getElementById("errorFallback");
+  if (!wrap) {
+    const el = document.createElement("div");
+    el.id = "errorFallback";
+    el.className = "card";
+    el.style.cssText = "background:var(--danger);color:#fff;padding:12px 14px;border-radius:10px;margin:10px 0;display:flex;flex-direction:column;gap:8px;";
+    document.body.insertAdjacentElement("afterbegin", el);
+    return el;
+  }
+  wrap.innerHTML = "";
+  return wrap;
+}
+
+function showErrorCard(url, err) {
+  const wrap = renderErrorFallback(url, err);
+  const msg = err instanceof Error ? err.message : String(err);
+  wrap.innerHTML = `
+    <div style="font-weight:800;">Gagal memuat data</div>
+    <div style="font-size:0.85rem;opacity:0.95;">URL: <code style="background:rgba(255,255,255,0.2);padding:1px 4px;border-radius:4px;">${esc(url)}</code></div>
+    <div style="font-size:0.85rem;opacity:0.95;word-break:break-all;">${esc(msg)}</div>
+    <button class="btn primary small" id="btnClearCacheReload" style="margin-top:6px;align-self:start;">Clear offline cache &amp; reload</button>
+  `;
+  $("#btnClearCacheReload").onclick = async () => {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.unregister();
+    }
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      for (const k of keys) await caches.delete(k);
+    }
+    localStorage.removeItem("goethe_study_user");
+    location.reload();
+  };
+}
+
 /* ---------------- theme sync ---------------- */
 function applyTheme() {
   const t = state.user.theme || "dark";
@@ -57,7 +105,7 @@ $("#btnTheme").onclick = () => {
 };
 
 /* ---------------- date -> dayId ---------------- */
-function computeDayId() {
+function computeDayId(totalDays) {
   const start = new Date(CONFIG.startDate);
   start.setHours(0, 0, 0, 0);
   const today = new Date();
@@ -65,23 +113,24 @@ function computeDayId() {
   const diff = Math.round((today - start) / 86400000);
   let idx = diff + 1;
   if (idx < 1) idx = 1;
-  if (idx > CONFIG.totalDays) idx = CONFIG.totalDays;
+  const cap = totalDays || 49;
+  if (idx > cap) idx = cap;
   return `D${String(idx).padStart(2, "0")}`;
 }
 
 /* ---------------- load data ---------------- */
 async function loadDaysIndex() {
-  const r = await fetch("../data/days_index.json", { cache: "no-cache" });
+  const r = await fetch("/data/days_index.json", { cache: "no-cache" });
   if (!r.ok) throw new Error("days_index.json fetch failed");
   return r.json();
 }
 async function loadWeek(w) {
-  const r = await fetch(`../data/week_${String(w).padStart(2, "0")}.json`, { cache: "no-cache" });
+  const r = await fetch(`/data/week_${String(w).padStart(2, "0")}.json`, { cache: "no-cache" });
   if (!r.ok) throw new Error("week fetch failed");
   return r.json();
 }
 async function loadBridges() {
-  const r = await fetch("../data/bridge_library.json", { cache: "no-cache" });
+  const r = await fetch("/data/bridge_library.json", { cache: "no-cache" });
   if (!r.ok) throw new Error("bridge_library.json fetch failed");
   return r.json();
 }
@@ -219,32 +268,35 @@ $("#btnWinDone").onclick = () => {
 /* ---------------- init ---------------- */
 async function init() {
   applyTheme();
-  state.dayId = computeDayId();
+  try {
+    const idx = await loadDaysIndex();
+    state.dayId = computeDayId(idx.length);
+    const dayMeta = idx.find((d) => d.day_id === state.dayId);
+    if (!dayMeta) { toast("Day not found"); return; }
 
-  const idx = await loadDaysIndex();
-  const dayMeta = idx.find((d) => d.day_id === state.dayId);
-  if (!dayMeta) { toast("Day not found"); return; }
+    const weekNum = dayMeta.week_num;
+    state.weekData = await loadWeek(weekNum);
+    state.dayPayload = state.weekData.days.find((d) => d.day_id === state.dayId) || null;
 
-  const weekNum = dayMeta.week_num;
-  state.weekData = await loadWeek(weekNum);
-  state.dayPayload = state.weekData.days.find((d) => d.day_id === state.dayId) || null;
+    const bridges = await loadBridges();
+    state.bridgeCards = bridges.cards || [];
 
-  const bridges = await loadBridges();
-  state.bridgeCards = bridges.cards || [];
+    renderHeader();
+    renderStep1();
+    renderBridge();
 
-  renderHeader();
-  renderStep1();
-  renderBridge();
-
-  // Keypad for sentence box
-  $$("#quickSentArea + .keypad .btn[data-char]").forEach((b) => {
-    b.onclick = () => {
-      const area = $("#quickSentArea");
-      const pos = area.selectionStart;
-      area.value = area.value.slice(0, pos) + b.getAttribute("data-char") + area.value.slice(pos);
-      area.selectionStart = area.selectionEnd = pos + 1;
-    };
-  });
+    // Keypad for sentence box
+    $$("#quickSentArea + .keypad .btn[data-char]").forEach((b) => {
+      b.onclick = () => {
+        const area = $("#quickSentArea");
+        const pos = area.selectionStart;
+        area.value = area.value.slice(0, pos) + b.getAttribute("data-char") + area.value.slice(pos);
+        area.selectionStart = area.selectionEnd = pos + 1;
+      };
+    });
+  } catch (err) {
+    showErrorCard("/data/", err);
+  }
 }
 
 init();

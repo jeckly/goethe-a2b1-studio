@@ -8,7 +8,7 @@
 const CONFIG = {
   zertivaDefault: "https://zertiva-b1.vercel.app",
   b1Start: "2027-01-11",
-  totalDays: 49,
+  totalDays: null, // set dynamically from days_index.json.length
   lazyPassPerWeek: 1,
 };
 
@@ -62,28 +62,37 @@ const showView = (id) => {
 
 /* ---------------- data load ---------------- */
 async function loadData() {
-  const idx = await fetchJson("/data/days_index.json");
-  state.daysIndex = idx;
-  const byWeek = {};
-  for (const d of idx) {
-    const w = d.week_num;
-    if (!byWeek[w]) byWeek[w] = [];
-    byWeek[w].push(d.day_id);
+  try {
+    const idx = await fetchJson("/data/days_index.json");
+    CONFIG.totalDays = idx.length;
+    state.daysIndex = idx;
+    const byWeek = {};
+    for (const d of idx) {
+      const w = d.week_num;
+      if (!byWeek[w]) byWeek[w] = [];
+      byWeek[w].push(d.day_id);
+    }
+    state.weekCache = {};
+    renderToday();
+    renderRoadmap();
+    renderDrill();
+    renderProgress();
+    updateInstallBtn();
+  } catch (err) {
+    renderErrorFallback("/data/days_index.json", err);
   }
-  // load full payloads per week lazily on demand
-  state.weekCache = {};
-  renderToday();
-  renderRoadmap();
-  renderDrill();
-  renderProgress();
-  updateInstallBtn();
 }
 
 async function loadWeek(w) {
   if (state.weekCache[w]) return state.weekCache[w];
-  const data = await fetchJson(`/data/week_${String(w).padStart(2, "0")}.json`);
-  state.weekCache[w] = data;
-  return data;
+  try {
+    const data = await fetchJson(`/data/week_${String(w).padStart(2, "0")}.json`);
+    state.weekCache[w] = data;
+    return data;
+  } catch (err) {
+    renderErrorFallback(`/data/week_${String(w).padStart(2, "0")}.json`, err);
+    return null;
+  }
 }
 
 function getDayPayload(dayId) {
@@ -95,9 +104,52 @@ function getDayPayload(dayId) {
 }
 
 async function fetchJson(p) {
-  const r = await fetch(p, { cache: "no-cache" });
-  if (!r.ok) throw new Error("fetch failed " + p);
-  return r.json();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch(p, { cache: "no-cache", signal: ctrl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status + " " + p);
+    return r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function showErrorCard(url, err) {
+  const wrap = document.getElementById("errorFallback");
+  if (!wrap) {
+    const el = document.createElement("div");
+    el.id = "errorFallback";
+    el.className = "card";
+    el.style.cssText = "background:var(--danger);color:#fff;padding:12px 14px;border-radius:10px;margin:10px 0;display:flex;flex-direction:column;gap:8px;";
+    document.body.insertAdjacentElement("afterbegin", el);
+    return el;
+  }
+  wrap.innerHTML = "";
+  return wrap;
+}
+
+function renderErrorFallback(url, err) {
+  const wrap = showErrorCard(url, err);
+  const msg = err instanceof Error ? err.message : String(err);
+  wrap.innerHTML = `
+    <div style="font-weight:800;">Gagal memuat data</div>
+    <div style="font-size:0.85rem;opacity:0.95;">URL: <code style="background:rgba(255,255,255,0.2);padding:1px 4px;border-radius:4px;">${esc(url)}</code></div>
+    <div style="font-size:0.85rem;opacity:0.95;word-break:break-all;">${esc(msg)}</div>
+    <button class="btn primary small" id="btnClearCacheReload" style="margin-top:6px;align-self:start;">Clear offline cache &amp; reload</button>
+  `;
+  $("#btnClearCacheReload").onclick = async () => {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.unregister();
+    }
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      for (const k of keys) await caches.delete(k);
+    }
+    localStorage.removeItem("goethe_study_user");
+    location.reload();
+  };
 }
 
 /* ---------------- Today view ---------------- */
@@ -108,7 +160,7 @@ function renderToday() {
   const b1 = new Date(2027, 0, 11);     // D49 / B1 start
   const diffDays = Math.round((today - start) / 86400000);
   let dayId = null;
-  if (diffDays >= 0 && diffDays < 49) {
+  if (diffDays >= 0 && diffDays < CONFIG.totalDays) {
     dayId = `D${String(diffDays + 1).padStart(2, "0")}`;
   } else if (diffDays < 0) {
     dayId = "D01";
@@ -138,7 +190,7 @@ function renderToday() {
   // momentum strip
   const doneKeys = Object.keys(state.user.done || {});
   $("#streakVal").textContent = computeStreak();
-  $("#doneVal").textContent = `${doneKeys.length} / 49`;
+  $("#doneVal").textContent = `${doneKeys.length} / ${CONFIG.totalDays || 49}`;
   const b1Date = new Date(b1);
   const d = Math.round((b1 - today) / 86400000);
   $("#countdownEl").textContent = d > 0 ? `${d} days to B1 start (11 Jan 2027)` : "B1 phase active";
@@ -170,7 +222,7 @@ function computeStreak() {
   while (true) {
     const id = `D${String(idx + 1).padStart(2, "0")}`;
     if (done[id]) { streak++; idx++; } else break;
-    if (idx >= 49) break;
+    if (idx >= (CONFIG.totalDays || 49)) break;
     const nd = new Date(start);
     nd.setDate(nd.getDate() + idx);
     if (nd > d) break;

@@ -53,9 +53,52 @@ $("#btnTheme").onclick = () => {
 
 /* ---------------- fetch ---------------- */
 async function fetchJson(p) {
-  const r = await fetch(p, { cache: "no-cache" });
-  if (!r.ok) throw new Error("fetch failed " + p);
-  return r.json();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch(p, { cache: "no-cache", signal: ctrl.signal });
+    if (!r.ok) throw new Error("fetch failed " + p);
+    return r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function renderErrorFallback(url, err) {
+  const wrap = document.getElementById("errorFallback");
+  if (!wrap) {
+    const el = document.createElement("div");
+    el.id = "errorFallback";
+    el.className = "card";
+    el.style.cssText = "background:var(--danger);color:#fff;padding:12px 14px;border-radius:10px;margin:10px 0;display:flex;flex-direction:column;gap:8px;";
+    document.body.insertAdjacentElement("afterbegin", el);
+    return el;
+  }
+  wrap.innerHTML = "";
+  return wrap;
+}
+
+function showErrorCard(url, err) {
+  const wrap = renderErrorFallback(url, err);
+  const msg = err instanceof Error ? err.message : String(err);
+  wrap.innerHTML = `
+    <div style="font-weight:800;">Gagal memuat data</div>
+    <div style="font-size:0.85rem;opacity:0.95;">URL: <code style="background:rgba(255,255,255,0.2);padding:1px 4px;border-radius:4px;">${esc(url)}</code></div>
+    <div style="font-size:0.85rem;opacity:0.95;word-break:break-all;">${esc(msg)}</div>
+    <button class="btn primary small" id="btnClearCacheReload" style="margin-top:6px;align-self:start;">Clear offline cache &amp; reload</button>
+  `;
+  $("#btnClearCacheReload").onclick = async () => {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.unregister();
+    }
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      for (const k of keys) await caches.delete(k);
+    }
+    localStorage.removeItem("goethe_study_user");
+    location.reload();
+  };
 }
 
 /* ---------------- tabs ---------------- */
@@ -280,10 +323,14 @@ async function init() {
     applyTheme();
     if (!Array.isArray(state.user.clinicDone)) state.user.clinicDone = [];
     if (!Array.isArray(state.user.clinicWrong)) state.user.clinicWrong = [];
-    const bridges = await fetchJson("../data/bridge_library.json");
-  state.bridges = bridges.cards || [];
-  const clinic = await fetchJson("../data/error_clinic.json");
-  state.clinic = clinic.items || [];
-  renderLibrary();
+    try {
+        const bridges = await fetchJson("/data/bridge_library.json");
+        state.bridges = bridges.cards || [];
+        const clinic = await fetchJson("/data/error_clinic.json");
+        state.clinic = clinic.items || [];
+        renderLibrary();
+    } catch (err) {
+        showErrorCard("/data/", err);
+    }
 }
 init();

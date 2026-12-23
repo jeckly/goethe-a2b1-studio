@@ -113,7 +113,7 @@ function computeDayId(totalDays) {
   const diff = Math.round((today - start) / 86400000);
   let idx = diff + 1;
   if (idx < 1) idx = 1;
-  const cap = totalDays || 49;
+  const cap = totalDays;
   if (idx > cap) idx = cap;
   return `D${String(idx).padStart(2, "0")}`;
 }

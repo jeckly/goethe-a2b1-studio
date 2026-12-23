@@ -196,9 +196,61 @@ function renderToday() {
   const b1Date = new Date(b1);
   const d = Math.round((b1 - today) / 86400000);
   $("#countdownEl").textContent = d > 0 ? `${d} days to B1 start (11 Jan 2027)` : "B1 phase active";
-  // zertiva chip
-  const chip = $("#zertivaChip");
-  chip.querySelector("span").textContent = state.user.zertivaUrl || CONFIG.zertivaDefault;
+  // progress bar
+  const fill = $("#progressFill");
+  if (fill) {
+    const pct = CONFIG.totalDays ? Math.round((doneKeys.length / CONFIG.totalDays) * 100) : 0;
+    fill.style.width = pct + "%";
+  }
+  // week strip
+  const ws = $("#weekStrip");
+  if (ws && state.daysIndex.length) {
+    ws.innerHTML = "";
+    const curWeekDays = state.daysIndex.filter((d) => d.week_num === (weeks[0] || 1));
+    // show current week days (D01-D07 style)
+    const today = new Date(); today.setHours(0,0,0,0);
+    const start = new Date(2026,11,21);
+    const curW = Math.ceil(((today - start)/86400000 + 1) / 7) || 1;
+    const wd = state.daysIndex.filter((d) => d.week_num === curW);
+    wd.forEach((d) => {
+      const dot = document.createElement("div");
+      dot.className = "week-dot" + (state.user.done[d.day_id] ? " done" : "") + (d.day_id === dayId ? " active" : "");
+      dot.textContent = d.day_number;
+      dot.title = d.title;
+      dot.onclick = () => openDay(d.day_id);
+      ws.appendChild(dot);
+    });
+  }
+  // bridge of day
+  const bod = $("#bridgeOfDay");
+  if (bod) {
+    fetchJson("/data/bridge_library.json").then((data) => {
+      const cards = (data.cards || []);
+      if (cards.length) {
+        const pick = cards[Math.floor(Math.random() * cards.length)];
+        bod.style.display = "block";
+        bod.innerHTML = `<div class="eyebrow">Bridge of the Day</div><div class="de">${esc(pick.de)}</div><div class="en">&rarr; ${esc(pick.en)}</div>${pick.note ? `<div class="note">${esc(pick.note)}</div>` : ""}`;
+      }
+    }).catch(() => {});
+  }
+  // mission preview from day payload if available
+  const preview = $("#missionPreview");
+  if (preview && day) {
+    // load week to get german text
+    loadWeek(day.week_num || 1).then((bundle) => {
+      const dp = bundle ? bundle.days.find((x) => x.day_id === day.day_id) : null;
+      if (dp) {
+        const it = (dp.items || [])[0] || {};
+        const txt = it.text || it.task || (it.teil1 && it.teil1[0]) || "";
+        if (txt) {
+          preview.style.display = "block";
+          preview.textContent = txt.slice(0, 180) + (txt.length > 180 ? " …" : "");
+        } else {
+          preview.style.display = "none";
+        }
+      }
+    }).catch(() => { preview.style.display = "none"; });
+  }
   // resume pill (last opened day)
   if (state.user.lastDay) {
     const pill = document.createElement("div");

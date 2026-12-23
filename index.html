@@ -50,7 +50,7 @@
         </div>
         <div class="momentum" id="momentumStrip">
           <div class="stat"><span class="val" id="streakVal">0</span><span class="lab">streak</span></div>
-          <div class="stat"><span class="val" id="doneVal">0</span><span class="lab">/49 done</span></div>
+          <div class="stat"><span class="val" id="doneVal">0</span><span class="lab" id="doneLabel">/70 done</span></div>
           <div class="stat"><span class="val" id="b1Val">11 Jan</span><span class="lab">B1 start</span></div>
         </div>
         <div class="countdown" id="countdownEl"></div>
@@ -63,7 +63,7 @@
 
     <!-- ============ ROADMAP ============ -->
     <section id="view-roadmap" class="view">
-      <h2><span class="kicker">Roadmap</span> 49-Day Plan</h2>
+      <h2><span class="kicker">Roadmap</span> <span id="planDaysLabel">70</span>-Day Plan</h2>
       <div class="week-pills" id="weekPills"></div>
       <div class="filters" id="roadmapFilters"></div>
       <div id="roadmapList"></div>
@@ -173,6 +173,15 @@
     </section>
 
   </main>
+
+  <nav class="bottom-nav">
+    <div class="nav-item active" data-view="today"><span class="icon">&#128197;</span><span class="label">Today</span></div>
+    <div class="nav-item" data-view="roadmap"><span class="icon">&#128214;</span><span class="label">Roadmap</span></div>
+    <div class="nav-item" data-view="drill"><span class="icon">&#128218;</span><span class="label">Drill</span></div>
+    <div class="nav-item" data-view="progress"><span class="icon">&#128200;</span><span class="label">Progress</span></div>
+    <div class="nav-item" data-view="hub"><span class="icon">&#128204;</span><span class="label">Hub</span></div>
+  </nav>
+
 </div>
 
 <div class="toast" id="toast"></div>

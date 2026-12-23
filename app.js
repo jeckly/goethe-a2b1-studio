@@ -157,7 +157,8 @@ function renderToday() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const start = new Date(2026, 11, 21); // D01 date
-  const b1 = new Date(2027, 0, 11);     // D49 / B1 start
+  const lastDay = state.daysIndex[state.daysIndex.length - 1];
+  const b1 = new Date(2027, 0, 11);     // B1 start
   const diffDays = Math.round((today - start) / 86400000);
   let dayId = null;
   if (diffDays >= 0 && diffDays < CONFIG.totalDays) {
@@ -165,7 +166,7 @@ function renderToday() {
   } else if (diffDays < 0) {
     dayId = "D01";
   } else {
-    dayId = "D49";
+    dayId = lastDay ? lastDay.day_id : "D01";
   }
   const day = state.daysIndex.find((d) => d.day_id === dayId);
   const badge = $("#dayBadge");
@@ -190,7 +191,8 @@ function renderToday() {
   // momentum strip
   const doneKeys = Object.keys(state.user.done || {});
   $("#streakVal").textContent = computeStreak();
-  $("#doneVal").textContent = `${doneKeys.length} / ${CONFIG.totalDays || 49}`;
+  $("#doneVal").textContent = doneKeys.length;
+  $("#doneLabel").textContent = ` / ${CONFIG.totalDays} done`;
   const b1Date = new Date(b1);
   const d = Math.round((b1 - today) / 86400000);
   $("#countdownEl").textContent = d > 0 ? `${d} days to B1 start (11 Jan 2027)` : "B1 phase active";
@@ -222,7 +224,7 @@ function computeStreak() {
   while (true) {
     const id = `D${String(idx + 1).padStart(2, "0")}`;
     if (done[id]) { streak++; idx++; } else break;
-    if (idx >= (CONFIG.totalDays || 49)) break;
+    if (idx >= CONFIG.totalDays) break;
     const nd = new Date(start);
     nd.setDate(nd.getDate() + idx);
     if (nd > d) break;
@@ -235,6 +237,8 @@ async function renderRoadmap() {
   const pills = $("#weekPills");
   const filters = $("#roadmapFilters");
   const list = $("#roadmapList");
+  const planLabel = $("#planDaysLabel");
+  if (planLabel) planLabel.textContent = CONFIG.totalDays;
   pills.innerHTML = "";
   filters.innerHTML = "";
   list.innerHTML = "";
@@ -1099,6 +1103,13 @@ document.addEventListener("DOMContentLoaded", () => {
   loadData();
   registerSw();
   checkBackupReminder();
+  // bottom nav (mobile) + sidebar (desktop) click handlers
+  $$(".nav-item").forEach((item) => {
+    item.onclick = () => {
+      const view = item.getAttribute("data-view");
+      if (view) showView(view);
+    };
+  });
 });
 
 /* ---------------- persistence (safe localStorage wrapper) ---------------- */

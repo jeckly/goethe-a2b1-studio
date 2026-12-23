@@ -85,7 +85,7 @@ button {
 /* ---------- Views ---------- */
 .view {
   display: none;
-  padding: 14px 16px 80px 16px;
+  padding: 14px 16px 90px 16px;
   max-width: var(--max-width);
   margin: 0 auto;
 }
@@ -100,14 +100,12 @@ button {
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px;
-  margin-bottom: 12px;
-  box-shadow: var(--shadow);
+  border-radius: 16px; padding: 18px;
+  margin-bottom: 14px; box-shadow: var(--shadow);
 }
-.card h3 { font-size: 1rem; margin-bottom: 8px; color: var(--text); }
-.card p { font-size: 0.95rem; color: var(--text-muted); line-height: 1.55; }
-.card-small { padding: 12px 14px; }
+.card h3 { font-size: 1rem; margin-bottom: 10px; color: var(--text); }
+.card p { font-size: 0.95rem; color: var(--text-muted); line-height: 1.6; }
+.card-small { padding: 14px 16px; }
 
 /* ---------- Bottom nav (mobile) ---------- */
 .bottom-nav {
@@ -115,12 +113,13 @@ button {
   background: var(--surface);
   border-top: 1px solid var(--border);
   display: flex; justify-content: space-around;
-  padding: 8px 4px; z-index: 70;
+  padding: 6px 4px; z-index: 70;
+  box-shadow: 0 -4px 20px rgba(0,0,0,0.3);
 }
-.nav-item { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--text-muted); font-size: 0.72rem; min-width: 0; }
+.nav-item { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--text-muted); font-size: 0.68rem; min-width: 0; }
 .nav-item.active { color: var(--primary); }
-.nav-item .icon { font-size: 1.35rem; }
-.nav-item .label { font-weight: 600; font-size: 0.7rem; white-space: nowrap; }
+.nav-item .icon { font-size: 1.4rem; }
+.nav-item .label { font-weight: 700; font-size: 0.65rem; white-space: nowrap; }
 
 /* ---------- Desktop layout ---------- */
 @media (min-width: 700px) {
@@ -163,31 +162,38 @@ button {
 .mission {
   background: linear-gradient(135deg, var(--surface-2), var(--surface));
   border: 1px solid var(--border);
-  border-radius: 18px; padding: 20px 18px; text-align: center;
+  border-radius: 22px; padding: 24px 20px; text-align: center;
+  position: relative; overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.mission::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
 }
 .mission .day-badge {
   display: inline-flex; align-items: center; gap: 6px;
   background: var(--primary); color: #fff; font-size: 0.8rem;
-  font-weight: 800; padding: 4px 10px; border-radius: 20px; margin-bottom: 10px;
+  font-weight: 800; padding: 5px 12px; border-radius: 24px; margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(16,185,129,0.35);
 }
 .mission .day-badge.weekend { background: var(--warning); color: #3b2400; }
-.mission h2 { font-size: 1.5rem; margin: 0 0 6px 0; }
-.mission .module { font-size: 0.95rem; color: var(--text-muted); margin-bottom: 14px; }
-.energy { display: flex; gap: 8px; margin: 14px 0; }
+.mission h2 { font-size: 1.6rem; margin: 0 0 6px 0; letter-spacing: -0.3px; }
+.mission .module { font-size: 0.95rem; color: var(--text-muted); margin-bottom: 16px; }
+.energy { display: flex; gap: 8px; margin: 16px 0; }
 .energy .btn { flex: 1; font-size: 0.85rem; padding: 12px 8px; }
 .energy .btn.primary { font-size: 0.9rem; }
-.momentum { display: flex; gap: 12px; margin-top: 14px; text-align: center; }
+.momentum { display: flex; gap: 12px; margin-top: 16px; text-align: center; }
 .momentum .stat { flex: 1; }
-.momentum .stat .val { display: block; font-size: 1.4rem; font-weight: 800; color: var(--text); }
+.momentum .stat .val { display: block; font-size: 1.5rem; font-weight: 800; color: var(--text); }
 .momentum .stat .lab { font-size: 0.75rem; color: var(--text-muted); }
 .countdown {
-  margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+  margin-top: 14px; padding: 12px 14px; border-radius: 14px;
   background: rgba(16,185,129,0.1); border: 1px dashed var(--primary);
   color: var(--primary); font-weight: 700; font-size: 0.9rem;
 }
 .zertiva-chip {
-  margin-top: 10px; display: inline-flex; align-items: center; gap: 8px;
-  border: 1px solid var(--border); border-radius: 20px; padding: 6px 12px;
+  margin-top: 12px; display: inline-flex; align-items: center; gap: 8px;
+  border: 1px solid var(--border); border-radius: 24px; padding: 7px 14px;
   font-size: 0.82rem; color: var(--text-muted); background: var(--surface-2);
 }
 
@@ -213,15 +219,17 @@ button {
 .day-row {
   display: flex; align-items: center; gap: 10px;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+  border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+  transition: transform 0.15s, border-color 0.15s;
 }
-.day-row .num { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); display: grid; place-items: center; font-weight: 800; font-size: 0.85rem; color: var(--text); }
-.day-row .info { flex: 1; }
+.day-row:hover { border-color: var(--primary); transform: translateX(4px); }
+.day-row .num { width: 34px; height: 34px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); display: grid; place-items: center; font-weight: 800; font-size: 0.85rem; color: var(--text); flex: 0 0 auto; }
+.day-row .info { flex: 1; min-width: 0; }
 .day-row .title { font-weight: 700; font-size: 0.95rem; color: var(--text); }
-.day-row .meta { font-size: 0.8rem; color: var(--text-muted); }
+.day-row .meta { font-size: 0.78rem; color: var(--text-muted); }
 .day-row .done { color: var(--success); font-weight: 800; margin-left: 8px; }
 .day-row .lazy { color: var(--warning); font-weight: 800; margin-left: 6px; }
-.day-row .chev { color: var(--text-muted); }
+.day-row .chev { color: var(--text-muted); font-size: 0.8rem; flex: 0 0 auto; }
 
 /* ---------- Drill ---------- */
 .search-box {

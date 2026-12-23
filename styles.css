@@ -585,3 +585,66 @@ svg { display: inline-block; vertical-align: middle; }
 .text-muted { color: var(--text-muted); }
 .text-danger { color: var(--danger); }
 .font-sm { font-size: 0.9rem; }
+.flex-1 { flex: 1; }
+.items-center { align-items: center; }
+.gap-10 { gap: 10px; }
+.gap-12 { gap: 12px; }
+
+/* Banner cards (update / backup / private-browsing warning) */
+.banner {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border-radius: 12px; margin: 10px 0;
+  font-size: 0.9rem;
+}
+.banner > b { flex: 1; }
+.banner.accent { background: var(--accent); color: #111; }
+.banner.warn { background: var(--warning); color: #111; }
+
+/* Error fallback card (replaces inline cssText) */
+.error-fallback {
+  background: var(--danger); color: #fff; padding: 12px 14px;
+  border-radius: 10px; margin: 10px 0;
+  display: flex; flex-direction: column; gap: 8px;
+}
+
+/* Radio/option labels (replaces inline cssText + innerHTML styles) */
+.opt-label { display: flex; align-items: center; gap: 8px; width: 100%; cursor: pointer; }
+.opt-label input { margin: 0; accent-color: var(--primary); }
+.opt-label > span { flex: 1; }
+
+/* Theory intro paragraph (replaces inline style attribute) */
+.theory-intro { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 8px; }
+
+/* Word-count status colours (replaces inline color) */
+.status { font-size: 0.85rem; font-weight: 700; }
+.status.on { color: var(--success); }
+.status.off { color: var(--danger); }
+.status.warn { color: var(--warning); }
+
+/* Exam text font-size presets (replaces inline fontSize) */
+.exam-text.font-sm { font-size: 0.9rem; }
+.exam-text.font-md { font-size: 1.05rem; }
+.exam-text.font-lg { font-size: 1.25rem; }
+
+/* Progress bars: CSP-safe segments (replaces inline width) */
+.progress-segs { display: flex; gap: 3px; height: 100%; align-items: center; }
+.progress-segs .progress-seg { flex: 1 1 0; min-width: 4px; height: 100%; border-radius: 99px; background: var(--surface-2); }
+.progress-segs .progress-seg.done { background: linear-gradient(90deg, var(--primary), var(--sky)); }
+.bar .progress-segs { height: 100%; }
+
+/* Theory component styles (replaces inline styles in buildTheory) */
+.theory-box {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 12px; margin-bottom: 10px;
+}
+.theory-box p { margin: 3px 0; font-size: 0.88rem; color: var(--text); }
+.theory-intro { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 8px; }
+.theory-h4 { font-size: 0.9rem; margin: 12px 0 4px; }
+.theory-h4.tight { margin: 10px 0 4px; }
+.theory-pattern { font-weight: 800; color: var(--accent); margin-bottom: 3px; font-size: 0.9rem; }
+.theory-explanation { font-size: 0.9rem; color: var(--text); }
+.theory-correct { color: var(--success); font-weight: 700; }
+.theory-incorrect { color: var(--danger); font-weight: 700; }
+.theory-bridge { color: var(--text); }
+.theory-note { font-size: 0.8rem; color: var(--text-muted); font-style: italic; margin-top: 3px; }
+

@@ -120,8 +120,7 @@ function showErrorCard(url, err) {
   if (!wrap) {
     const el = document.createElement("div");
     el.id = "errorFallback";
-    el.className = "card";
-    el.style.cssText = "background:var(--danger);color:#fff;padding:12px 14px;border-radius:10px;margin:10px 0;display:flex;flex-direction:column;gap:8px;";
+    el.className = "card error-fallback";
     document.body.insertAdjacentElement("afterbegin", el);
     return el;
   }
@@ -153,6 +152,18 @@ function renderErrorFallback(url, err) {
 }
 
 /* ---------------- Today view ---------------- */
+/* CSP-safe progress: render N segments, mark `done` of them (no inline width) */
+function paintSegs(container, done, total) {
+  if (!container) return;
+  container.innerHTML = "";
+  const n = Math.max(1, total || 1);
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("div");
+    s.className = "progress-seg" + (i < done ? " done" : "");
+    container.appendChild(s);
+  }
+}
+
 function renderToday() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -200,13 +211,12 @@ function renderToday() {
   const fill = $("#progressFill");
   if (fill) {
     const pct = CONFIG.totalDays ? Math.round((doneKeys.length / CONFIG.totalDays) * 100) : 0;
-    fill.style.width = pct + "%";
+    paintSegs(fill, doneKeys.length, CONFIG.totalDays);
   }
   // week strip
   const ws = $("#weekStrip");
   if (ws && state.daysIndex.length) {
     ws.innerHTML = "";
-    const curWeekDays = state.daysIndex.filter((d) => d.week_num === (weeks[0] || 1));
     // show current week days (D01-D07 style)
     const today = new Date(); today.setHours(0,0,0,0);
     const start = new Date(2026,11,21);
@@ -228,7 +238,7 @@ function renderToday() {
       const cards = (data.cards || []);
       if (cards.length) {
         const pick = cards[Math.floor(Math.random() * cards.length)];
-        bod.style.display = "block";
+        bod.classList.remove("hidden");
         bod.innerHTML = `<div class="eyebrow">Bridge of the Day</div><div class="de">${esc(pick.de)}</div><div class="en">&rarr; ${esc(pick.en)}</div>${pick.note ? `<div class="note">${esc(pick.note)}</div>` : ""}`;
       }
     }).catch(() => {});
@@ -243,20 +253,19 @@ function renderToday() {
         const it = (dp.items || [])[0] || {};
         const txt = it.text || it.task || (it.teil1 && it.teil1[0]) || "";
         if (txt) {
-          preview.style.display = "block";
+          preview.classList.remove("hidden");
           preview.textContent = txt.slice(0, 180) + (txt.length > 180 ? " …" : "");
         } else {
-          preview.style.display = "none";
+          preview.classList.add("hidden");
         }
       }
-    }).catch(() => { preview.style.display = "none"; });
+    }).catch(() => { preview.classList.add("hidden"); });
   }
   // resume pill (last opened day)
   if (state.user.lastDay) {
     const pill = document.createElement("div");
     pill.className = "resume-pill";
-    pill.textContent = "\u25b6 Resume " + state.user.lastDay;
-    pill.style.cssText = "margin-top:8px;padding:6px 10px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;cursor:pointer;display:inline-block;font-size:0.9rem;";
+    pill.textContent = "▶ Resume " + state.user.lastDay;
     pill.onclick = () => openDay(state.user.lastDay);
     const mission = $("#missionCard");
     if (mission) mission.appendChild(pill);
@@ -350,8 +359,7 @@ async function renderRoadmap() {
       });
       $$(".filter").forEach((f) => {
         f.classList.toggle("active", f.textContent === currentFilter);
-        if (f.textContent !== currentFilter) f.style.display = "none";
-        else f.style.display = "";
+        f.classList.toggle("hidden", f.textContent !== currentFilter);
       });
       // apply filter
       $$(".day-row").forEach((row) => {
@@ -359,7 +367,7 @@ async function renderRoadmap() {
         let show = true;
         if (currentFilter === "Weekends") show = meta.includes("weekend");
         else if (currentFilter !== "All") show = meta.startsWith(currentFilter);
-        row.style.display = show ? "" : "none";
+        row.classList.toggle("hidden", !show);
       });
     });
   };
@@ -456,11 +464,18 @@ async function renderProgress() {
     const p = totalM ? Math.round((doneM / totalM) * 100) : 0;
     const wrap = document.createElement("div");
     wrap.className = "bar";
-    const fill = document.createElement("div");
-    fill.className = "fill";
-    fill.style.width = `${p}%`;
-    wrap.appendChild(fill);
-    wrap.innerHTML += `<span class="lbl">${m}</span><span class="pct">${p}%</span>`;
+    const segs = document.createElement("div");
+    segs.className = "progress-segs";
+    paintSegs(segs, doneM, totalM);
+    wrap.appendChild(segs);
+    const lbl = document.createElement("span");
+    lbl.className = "lbl";
+    lbl.textContent = m;
+    const pctEl = document.createElement("span");
+    pctEl.className = "pct";
+    pctEl.textContent = p + "%";
+    wrap.appendChild(lbl);
+    wrap.appendChild(pctEl);
     chartModules.appendChild(wrap);
   });
 
@@ -472,12 +487,18 @@ async function renderProgress() {
     tags.forEach(([tag, count]) => {
       const wrap = document.createElement("div");
       wrap.className = "bar";
-      const pct = Math.min(100, count * 20);
-      const fill = document.createElement("div");
-      fill.className = "fill";
-      fill.style.width = `${pct}%`;
-      wrap.appendChild(fill);
-      wrap.innerHTML += `<span class="lbl">${esc(tag)}</span><span class="pct">${count}</span>`;
+      const segs = document.createElement("div");
+      segs.className = "progress-segs";
+      paintSegs(segs, Math.min(10, count), 10);
+      wrap.appendChild(segs);
+      const lbl = document.createElement("span");
+      lbl.className = "lbl";
+      lbl.textContent = esc(tag);
+      const pctEl = document.createElement("span");
+      pctEl.className = "pct";
+      pctEl.textContent = count;
+      wrap.appendChild(lbl);
+      wrap.appendChild(pctEl);
       chartErrors.appendChild(wrap);
     });
   }
@@ -536,33 +557,33 @@ function renderRunner() {
   const tb = $("#runnerTheoryBody");
   tb.innerHTML = "";
   if (d.level_badge === "A2" || d.level_badge === "A2+") {
-    theory.style.display = "block";
+    theory.classList.remove("hidden");
     buildTheory(tb, d);
   } else {
-    theory.style.display = "none";
+    theory.classList.add("hidden");
   }
 }
 
 function buildTheory(el, d) {
   const sol = d.solution || {};
   const html = [];
-  html.push(`<p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:8px;">Study the patterns behind today's task before you check answers.</p>`);
-  html.push(`<h4 style="font-size:0.9rem;margin:10px 0 4px;">Core Grammar</h4>`);
+  html.push(`<p class="theory-intro">Study the patterns behind today's task before you check answers.</p>`);
+  html.push(`<h4 class="theory-h4 tight">Core Grammar</h4>`);
   (sol.grammar_breakdown || []).forEach((g) => {
-    html.push(`<div class="theory-box"><div style="font-weight:800;color:var(--accent);margin-bottom:3px;">${esc(g.pattern)}</div>
-      <p style="font-size:0.9rem;margin:3px 0;">${esc(g.explanation || g.id || "")}</p>
-      <p style="font-size:0.88rem;"><span style="color:var(--success);font-weight:700;">&#10004;</span> ${esc(g.correct)}</p>
-      ${g.incorrect ? `<p style="font-size:0.88rem;"><span style="color:var(--danger);font-weight:700;">&#10007;</span> ${esc(g.incorrect)}</p>` : ""}</div>`);
+    html.push(`<div class="theory-box"><div class="theory-pattern">${esc(g.pattern)}</div>
+      <p class="theory-explanation">${esc(g.explanation || g.id || "")}</p>
+      <p><span class="theory-correct">&#10004;</span> ${esc(g.correct)}</p>
+      ${g.incorrect ? `<p><span class="theory-incorrect">&#10007;</span> ${esc(g.incorrect)}</p>` : ""}</div>`);
   });
-  html.push(`<h4 style="font-size:0.9rem;margin:12px 0 4px;">Bridge Phrases</h4>`);
+  html.push(`<h4 class="theory-h4">Bridge Phrases</h4>`);
   (sol.bridge || []).forEach((b) => {
-    html.push(`<div class="theory-box"><div style="font-weight:800;color:var(--accent);">${esc(b.de)}</div>
-      <span style="color:var(--text);"> \u2192 ${esc(b.en)}</span>
-      ${b.note ? `<p style="font-size:0.8rem;color:var(--text-muted);font-style:italic;margin-top:3px;">${esc(b.note)}</p>` : ""}</div>`);
+    html.push(`<div class="theory-box"><div class="theory-pattern">${esc(b.de)}</div>
+      <span class="theory-bridge"> \u2192 ${esc(b.en)}</span>
+      ${b.note ? `<p class="theory-note">${esc(b.note)}</p>` : ""}</div>`);
   });
-  html.push(`<h4 style="font-size:0.9rem;margin:12px 0 4px;">Exam Traps</h4>`);
+  html.push(`<h4 class="theory-h4">Exam Traps</h4>`);
   (sol.exam_pitfalls || []).forEach((p) => {
-    html.push(`<div class="theory-box"><p style="margin:2px 0;"><b>Trap:</b> ${esc(p.pitfall)}</p><p style="margin:2px 0;"><b>Avoid:</b> ${esc(p.tip)}</p></div>`);
+    html.push(`<div class="theory-box"><p><b>Trap:</b> ${esc(p.pitfall)}</p><p><b>Avoid:</b> ${esc(p.tip)}</p></div>`);
   });
   el.innerHTML = html.join("");
 }
@@ -582,18 +603,22 @@ function renderLesen(body, d) {
     o.innerHTML = `<input type="radio" name="q${i}" value="${i}"><span class="label">${esc(q.q)}</span>`;
     q.options.forEach((opt, j) => {
       const lab = document.createElement("label");
-      lab.style.cssText = "display:flex;align-items:center;gap:8px;width:100%;cursor:pointer;";
-      lab.innerHTML = `<input type="radio" name="q${i}" value="${j}" style="margin:0;accent-color:var(--primary);"><span style="flex:1;">${esc(opt)}</span>`;
+      lab.className = "opt-label";
+      lab.innerHTML = `<input type="radio" name="q${i}" value="${j}"><span>${esc(opt)}</span>`;
       o.appendChild(lab);
     });
     $("#lesenOptions").appendChild(o);
   });
   // font controls (persistent across days)
   let size = state.user.fontSize || 1.05;
-  const applyFont = (s) => { size = s; state.user.fontSize = size; saveUser(); $(".exam-text").style.fontSize = size + "rem"; };
+  const applyFont = (s) => {
+    size = s; state.user.fontSize = size; saveUser();
+    const fs = s <= 0.95 ? "font-sm" : s <= 1.15 ? "font-md" : "font-lg";
+    $$(".exam-text").forEach((el) => { el.classList.remove("font-sm", "font-md", "font-lg"); el.classList.add(fs); });
+  };
+  applyFont(size);
   $("#btnFontSmall").onclick = () => applyFont(Math.max(0.85, size - 0.1));
   $("#btnFontBig").onclick = () => applyFont(Math.min(1.5, size + 0.1));
-  $(".exam-text").style.fontSize = size + "rem";
   $("#btnCheckLesen").onclick = () => checkLesen(it);
 }
 
@@ -611,7 +636,7 @@ function renderHoren(body, d) {
       <button class="btn outline" id="btnNext">\u23ed Next</button>
     </div>
     <div class="speed-pill"><span>Speed:</span> <span id="rateVal">1.0x</span></div>
-    <p class="no-voice" id="noVoiceHint" style="display:none;">No German voice detected &mdash; open on Android Chrome/Edge or use Read Transcript after attempting.</p>
+    <p class="no-voice hidden" id="noVoiceHint">No German voice detected &mdash; open on Android Chrome/Edge or use Read Transcript after attempting.</p>
   </div>
   <div class="options" id="horenOptions"></div>
   <div class="check-wrap"><button class="btn primary" id="btnCheckHoren">Check Answers</button></div>
@@ -663,8 +688,8 @@ function renderHoren(body, d) {
     o.innerHTML = `<span class="label">${esc(q.q)}</span>`;
     q.options.forEach((opt, j) => {
       const lab = document.createElement("label");
-      lab.style.cssText = "display:flex;align-items:center;gap:8px;width:100%;cursor:pointer;";
-      lab.innerHTML = `<input type="radio" name="q${i}" value="${j}" style="margin:0;accent-color:var(--primary);"><span style="flex:1;">${esc(opt)}</span>`;
+      lab.className = "opt-label";
+      lab.innerHTML = `<input type="radio" name="q${i}" value="${j}"><span>${esc(opt)}</span>`;
       o.appendChild(lab);
     });
     $("#horenOptions").appendChild(o);
@@ -703,7 +728,10 @@ function fillVoices() {
     }
   };
   const hint = $("#noVoiceHint");
-  if (hint) hint.style.display = (!state.voices || !state.voices.some((x) => x.lang === "de-DE")) ? "" : "none";
+  if (hint) {
+    const hasDe = state.voices && state.voices.some((x) => x.lang === "de-DE");
+    hint.classList.toggle("hidden", hasDe);
+  }
 }
 
 /* ---------- Schreiben ---------- */
@@ -747,9 +775,9 @@ function renderSchreiben(body, d) {
     if (target) {
       const lo = parseInt(String(band).match(/(\d+)/)?.[1] || "0", 10) || 0;
       const hi = parseInt(String(band).match(/,?\s*(\d+)\s*$/)?.[1] || String(lo + 15), 10) || (lo + 15);
-      if (words < lo) { status.className = "off"; status.style.color = "var(--danger)"; }
-      else if (words > hi) { status.className = "off"; status.style.color = "var(--warning)"; }
-      else { status.className = "on"; status.style.color = "var(--success)"; }
+      if (words < lo) { status.className = "status off"; }
+      else if (words > hi) { status.className = "status warn"; }
+      else { status.className = "status on"; }
     }
   };
   area.addEventListener("input", updateWc);
@@ -950,24 +978,24 @@ const btnInstallApp = $("#btnInstallApp");
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   state.installPrompt = e;
-  btnInstall.style.display = "inline-flex";
-  btnInstallApp.style.display = "inline-flex";
+  btnInstall.classList.remove("hidden");
+  btnInstallApp.classList.remove("hidden");
 });
 const doInstall = async () => {
   if (!state.installPrompt) return;
   state.installPrompt.prompt();
   const { outcome } = await state.installPrompt.userChoice;
   state.installPrompt = null;
-  btnInstall.style.display = "none";
-  btnInstallApp.style.display = "none";
+  btnInstall.classList.add("hidden");
+  btnInstallApp.classList.add("hidden");
   toast(outcome === "accepted" ? "Installed!" : "Install declined");
 };
 btnInstall.onclick = doInstall;
 btnInstallApp.onclick = doInstall;
 function updateInstallBtn() {
   if (window.matchMedia("(display-mode: standalone)").matches) {
-    btnInstall.style.display = "none";
-    btnInstallApp.style.display = "none";
+    btnInstall.classList.add("hidden");
+    btnInstallApp.classList.add("hidden");
   }
 }
 
@@ -1062,13 +1090,13 @@ $("#btnRefreshSw").onclick = async () => {
 };
 $("#btnReset").onclick = () => {
   const box = $("#resetConfirm");
-  box.style.display = box.style.display === "block" ? "none" : "block";
+  box.classList.toggle("hidden");
 };
 $("#btnConfirmReset").onclick = () => {
   if ($("#resetInput").value.trim() === "RESET") {
     state.user = { done: {}, mistakes: [], journal: [], errorTags: {}, theme: "dark", voiceRate: 1.0, zertivaUrl: CONFIG.zertivaDefault };
     saveUser();
-    $("#resetConfirm").style.display = "none";
+    $("#resetConfirm").classList.add("hidden");
     renderToday(); renderRoadmap(); renderProgress(); renderDrill();
     toast("Reset");
   } else {
@@ -1082,16 +1110,8 @@ function showSwUpdateBanner() {
   if (swUpdateReady) return;
   swUpdateReady = true;
   const b = document.createElement("div");
-  b.className = "card";
-  b.style.background = "var(--accent)";
-  b.style.color = "#111";
-  b.style.padding = "8px 12px";
-  b.style.borderRadius = "10px";
-  b.style.margin = "10px 0";
-  b.style.display = "flex";
-  b.style.alignItems = "center";
-  b.style.gap = "10px";
-  b.innerHTML = "<b style=\"flex:1\">Update available</b><button class=\"btn small\" id=\"btnSwRefresh\">Tap to refresh</button>";
+  b.className = "card banner accent";
+  b.innerHTML = "<b class=\"flex-1\">Update available</b><button class=\"btn small\" id=\"btnSwRefresh\">Tap to refresh</button>";
   const hub = $("#view-hub");
   const target = hub || document.body;
   target.insertBefore(b, target.firstChild);
@@ -1185,12 +1205,7 @@ function showLsBanner() {
   if (lsBannerShown || lsAvailable) return;
   lsBannerShown = true;
   const b = document.createElement("div");
-  b.className = "card";
-  b.style.background = "var(--warning)";
-  b.style.color = "#111";
-  b.style.padding = "8px 12px";
-  b.style.borderRadius = "10px";
-  b.style.margin = "10px 0";
+  b.className = "card banner warn";
   b.innerHTML = "<b>Private browsing / storage limited:</b> progress is kept in memory only and clears when the tab closes. Export JSON to back up.";
   const hub = $("#view-hub");
   if (hub) hub.insertBefore(b, hub.firstChild);
@@ -1210,16 +1225,8 @@ function checkBackupReminder() {
   if (!hub || $("#backupReminder")) return;
   const b = document.createElement("div");
   b.id = "backupReminder";
-  b.className = "card";
-  b.style.background = "var(--accent)";
-  b.style.color = "#111";
-  b.style.padding = "8px 12px";
-  b.style.borderRadius = "10px";
-  b.style.margin = "10px 0";
-  b.style.display = "flex";
-  b.style.alignItems = "center";
-  b.style.gap = "10px";
-  b.innerHTML = "<b style=\"flex:1\">Consider backing up your progress</b><button class=\"btn small\" id=" + '"' + "btnDoBackup" + '"' + ">Export JSON</button>";
+  b.className = "card banner accent";
+  b.innerHTML = "<b class=\"flex-1\">Consider backing up your progress</b><button class=\"btn small\" id=" + '"' + "btnDoBackup" + '"' + ">Export JSON</button>";
   hub.insertBefore(b, hub.firstChild);
   $("#btnDoBackup").onclick = $("#btnExportJson").onclick;
 }

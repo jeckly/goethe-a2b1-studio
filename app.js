@@ -22,9 +22,10 @@ let state = {
     mistakes: [],      // [{day, item, q, chosen, correct}]
     journal: [],       // [{day, text, ts}]
     errorTags: {},     // tag -> count
-    theme: "dark",
+    theme: "light",
     voiceRate: 1.0,
     fontSize: 1.0,
+    practiced: [],
     lastDay: null,
     lastBackupTs: null,
     zertivaUrl: CONFIG.zertivaDefault,
@@ -51,12 +52,12 @@ const toast = (msg, ms = 2200) => {
   setTimeout(() => el.classList.remove("show"), ms);
 };
 const showView = (id) => {
-  $$(".view").forEach((v) => v.classList.remove("active"));
-  $$(".nav-item").forEach((n) => n.classList.remove("active"));
-  const v = $(`#view-${id}`);
-  if (v) v.classList.add("active");
-  const ni = $(`.nav-item[data-view="${id}"]`);
-  if (ni) ni.classList.add("active");
+  $$(".view").forEach((v) => {
+    const target = v.id === `view-${id}`;
+    v.classList.toggle("hidden", !target);
+    v.classList.toggle("active", target);
+  });
+  $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === id));
   window.scrollTo(0, 0);
 };
 
@@ -224,9 +225,11 @@ function renderToday() {
     const wd = state.daysIndex.filter((d) => d.week_num === curW);
     wd.forEach((d) => {
       const dot = document.createElement("div");
+      const num = d.day_number != null ? d.day_number : String(Number(d.day_id.slice(1))).padStart(2, "0");
       dot.className = "week-dot" + (state.user.done[d.day_id] ? " done" : "") + (d.day_id === dayId ? " active" : "");
-      dot.textContent = d.day_number;
-      dot.title = d.title;
+      dot.textContent = num;
+      dot.title = `${d.day_id} \u00b7 ${d.title}`;
+      dot.setAttribute("aria-label", `${d.day_id} \u2014 ${d.title}`);
       dot.onclick = () => openDay(d.day_id);
       ws.appendChild(dot);
     });
@@ -261,15 +264,34 @@ function renderToday() {
       }
     }).catch(() => { preview.classList.add("hidden"); });
   }
-  // resume pill (last opened day)
-  if (state.user.lastDay) {
-    const pill = document.createElement("div");
-    pill.className = "resume-pill";
-    pill.textContent = "▶ Resume " + state.user.lastDay;
-    pill.onclick = () => openDay(state.user.lastDay);
-    const mission = $("#missionCard");
-    if (mission) mission.appendChild(pill);
+  // primary CTA (Start/Resume today) + secondary resume of an unfinished last day
+  const openBtn = $("#btnOpenToday");
+  const actions = $("#resumeActions");
+  if (actions) actions.innerHTML = "";
+  if (openBtn) {
+    if (day && state.user.done[day.day_id]) {
+      openBtn.textContent = `\u2713 ${day.day_id} done`;
+      openBtn.disabled = true;
+    } else if (day && state.user.lastDay === day.day_id) {
+      openBtn.textContent = `\u25b6 Resume ${day.day_id}`;
+    } else {
+      openBtn.textContent = day ? `\u25b6 Start ${day.day_id}` : "\u25b6 Start";
+    }
+    openBtn.onclick = () => { if (day) openDay(day.day_id); };
   }
+  if (actions && day && !state.user.done[day.day_id] && state.user.lastDay
+      && state.user.lastDay !== day.day_id && !state.user.done[state.user.lastDay]) {
+    const r = document.createElement("button");
+    r.className = "btn outline";
+    r.textContent = `Resume ${state.user.lastDay}`;
+    r.onclick = () => openDay(state.user.lastDay);
+    actions.appendChild(r);
+  }
+  // energy mode buttons open the current day (previously unbound)
+  [["btnStandard"], ["btnLazy"], ["btnWeekend"]].forEach(([id]) => {
+    const b = $("#" + id);
+    if (b) b.onclick = () => { if (day) openDay(day.day_id); };
+  });
   // highlight done
   $$("#view-today .day-row").forEach(() => {}); // rendered in roadmap
 }
@@ -299,7 +321,7 @@ async function renderRoadmap() {
   const filters = $("#roadmapFilters");
   const list = $("#roadmapList");
   const planLabel = $("#planDaysLabel");
-  if (planLabel) planLabel.textContent = CONFIG.totalDays;
+  if (planLabel) planLabel.textContent = `${CONFIG.totalDays}-Day Plan`;
   pills.innerHTML = "";
   filters.innerHTML = "";
   list.innerHTML = "";
@@ -343,10 +365,11 @@ async function renderRoadmap() {
       bundle.days.forEach((d) => {
         const row = document.createElement("div");
         row.className = "day-row";
+        row.dataset.dayId = d.day_id;
         const done = !!state.user.done[d.day_id];
         const mode = state.user.done[d.day_id] ? state.user.done[d.day_id].mode : "";
         row.innerHTML = `
-          <div class="num">${d.day_number}</div>
+          <div class="num">${d.day_number != null ? d.day_number : String(Number(d.day_id.slice(1))).padStart(2, "0")}</div>
           <div class="info">
             <div class="title">${esc(d.title)}</div>
             <div class="meta">${d.level_badge} \u00b7 ${d.module} \u00b7 ${d.minutes} min${d.is_weekend ? " \u00b7 weekend" : ""}</div>
@@ -359,7 +382,7 @@ async function renderRoadmap() {
       });
       $$(".filter").forEach((f) => {
         f.classList.toggle("active", f.textContent === currentFilter);
-        f.classList.toggle("hidden", f.textContent !== currentFilter);
+
       });
       // apply filter
       $$(".day-row").forEach((row) => {
@@ -398,6 +421,26 @@ async function renderDrill() {
   let bridgeCards = [];
   const data = await fetchJson("/data/bridge_library.json");
   bridgeCards = data.cards;
+  const practiced = new Set(state.user.practiced || []);
+  const savePracticed = (de) => {
+    if (!state.user.practiced) state.user.practiced = [];
+    if (!state.user.practiced.includes(de)) state.user.practiced.push(de);
+    saveUser();
+  };
+  function renderJournal() {
+    const jList = $("#journalList");
+    jList.innerHTML = "";
+    if (!state.user.journal || state.user.journal.length === 0) {
+      jList.innerHTML = '<div class="empty">No journal entries yet. Write sentences in the day runner!</div>';
+      return;
+    }
+    [...state.user.journal].reverse().slice(0, 12).forEach((e) => {
+      const el = document.createElement("div");
+      el.className = "journal-entry";
+      el.innerHTML = `<div class="day">${esc(e.day)}</div><div class="text">${esc(e.text)}</div>`;
+      jList.appendChild(el);
+    });
+  }
   function renderBridges(filter) {
     bridgeList.innerHTML = "";
     const f = filter.toLowerCase();
@@ -406,25 +449,70 @@ async function renderDrill() {
     list.forEach((c) => {
       const el = document.createElement("div");
       el.className = "bridge-card";
-      el.innerHTML = `<div><div class="de">${esc(c.de)}</div><div class="en">${esc(c.en)}</div><div class="note">${esc(c.note)}</div></div>`;
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      el.innerHTML = `<div class="bc-main">
+          <div class="de">${esc(c.de)}</div>
+          <div class="en">${esc(c.en)}</div>
+          <div class="note">${esc(c.note)}</div>
+          <div class="bc-hint">Click to practice</div>
+        </div>
+        <div class="bc-detail hidden">
+          <p class="subtle"><b>Usage tip:</b> ${esc(c.note || "Practice this phrase in your own sentence.")}</p>
+          <p class="subtle"><b>Example:</b> write your own sentence using the German phrase.</p>
+          <textarea class="write-area bc-practice" placeholder="Your German sentence..."></textarea>
+          <div class="flex-row mt-8">
+            <button class="btn outline small" type="button">&#128266; Test de-DE</button>
+            <button class="btn primary small" type="button">Save &amp; mark practiced</button>
+          </div>
+          <div class="bc-practice-status subtle"></div>
+        </div>`;
+      const detail = el.querySelector(".bc-detail");
+      const speakBtn = el.querySelector(".bc-detail button");
+      const saveBtn = el.querySelectorAll(".bc-detail button")[1];
+      const status = el.querySelector(".bc-practice-status");
+      const toggle = () => {
+        const open = detail.classList.toggle("hidden");
+        el.classList.toggle("expanded", !open);
+        if (!open) {
+          if (practiced.has(c.de)) { status.textContent = "Marked practiced."; saveBtn.disabled = true; }
+          else status.textContent = "Write a sentence, then save & mark practiced.";
+        }
+      };
+      el.onclick = toggle;
+      el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+      speakBtn.onclick = (e) => {
+        e.stopPropagation();
+        try {
+          if (!("speechSynthesis" in window)) { status.textContent = "Speech synthesis not available."; return; }
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(c.de);
+          u.lang = "de-DE"; u.rate = state.user.voiceRate || 1.0;
+          const v = (state.voices || []).find((x) => x.lang === "de-DE");
+          if (v) u.voice = v;
+          window.speechSynthesis.speak(u);
+          status.textContent = "Playing audio...";
+        } catch (err) { status.textContent = "Audio unavailable: " + err.message; }
+      };
+      saveBtn.onclick = (e) => {
+        e.stopPropagation();
+        const area = el.querySelector(".bc-practice");
+        const text = (area.value || "").trim();
+        if (!text) { status.textContent = "Write a sentence first."; return; }
+        if (!state.user.journal) state.user.journal = [];
+        state.user.journal.push({ day: "Drill", text });
+        savePracticed(c.de);
+        status.textContent = "Saved & marked practiced.";
+        saveBtn.disabled = true;
+        renderJournal();
+      };
       bridgeList.appendChild(el);
     });
   }
   renderBridges("");
   search.addEventListener("input", (e) => renderBridges(e.target.value));
   // journal
-  const jList = $("#journalList");
-  jList.innerHTML = "";
-  if (!state.user.journal || state.user.journal.length === 0) {
-    jList.innerHTML = '<div class="empty">No journal entries yet. Write sentences in the day runner!</div>';
-  } else {
-    [...state.user.journal].reverse().slice(0, 12).forEach((e) => {
-      const el = document.createElement("div");
-      el.className = "journal-entry";
-      el.innerHTML = `<div class="day">${esc(e.day)}</div><div class="text">${esc(e.text)}</div>`;
-      jList.appendChild(el);
-    });
-  }
+  renderJournal();
 }
 
 /* ---------------- Progress ---------------- */
@@ -519,21 +607,37 @@ async function renderProgress() {
         <div class="gate-val ${cpDone ? "ok" : "pending"}">${cpDone ? "PASSED" : "Pending"}</div>
       </div>
     </div>
-    <p class="subtle gate-note">Reach B1 Checkpoint (D42) to unlock Month 2 on <a href="${esc(state.user.zertivaUrl || CONFIG.zertivaDefault)}" target="_blank" rel="noopener">Zertiva B1 Studio</a>.</p>
+    <p class="subtle gate-note">B1 Studio integration is paused until A2 milestones are complete. No external links are opened.</p>
   `;
 }
 
 /* ---------------- Day Runner ---------------- */
 let currentRunner = null;
+function showRunnerError(err) {
+  const body = $("#runnerBody");
+  if (!body) return;
+  body.innerHTML = `<div class="card error-fallback">
+    <div class="err-title">Tidak bisa membuka hari ini</div>
+    <div class="err-meta err-break">${esc(err && err.message ? err.message : String(err))}</div>
+    <button class="btn primary small err-action" id="btnRunnerBack">Back to Today</button>
+  </div>`;
+  const b = $("#btnRunnerBack");
+  if (b) b.onclick = () => showView("today");
+}
 function openDay(dayId) {
   loadWeek(getWeekOf(dayId)).then(() => {
     const day = getDayPayload(dayId);
-    if (!day) { toast("Day not found"); return; }
+    if (!day) { toast("Day not found"); showView("today"); return; }
     state.user.lastDay = dayId;
     saveUser();
     currentRunner = { day, answers: {}, checked: false };
     showView("runner");
-    renderRunner();
+    try { renderRunner(); }
+    catch (err) { console.error(err); showRunnerError(err); }
+  }).catch((err) => {
+    console.error(err);
+    showView("runner");
+    showRunnerError(err);
   });
 }
 function getWeekOf(dayId) {
@@ -548,7 +652,7 @@ function renderRunner() {
   body.innerHTML = "";
   const t = d.module.toLowerCase();
   if (t === "lesen" || t === "lesen_b1") renderLesen(body, d);
-  else if (t === "horen") renderHoren(body, d);
+  else if (t === "horen" || t === "hören") renderHoren(body, d);
   else if (t === "schreiben") renderSchreiben(body, d);
   else if (t === "sprechen") renderSprechen(body, d);
   else body.innerHTML = `<p class="empty">Unknown module: ${esc(d.module)}</p>`;
@@ -591,7 +695,7 @@ function buildTheory(el, d) {
 /* ---------- Lesen ---------- */
 function renderLesen(body, d) {
   const it = d.items[0] || {};
-  let html = `<div class="exam-text">${esc(it.text || "")}</div>`;
+  let html = [`<div class="exam-text">${esc(it.text || "")}</div>`];
   html.push(`<div class="font-ctrl"><button class="btn outline" id="btnFontSmall">A\u200b\u2011</button><button class="btn outline" id="btnFontBig">A+</button></div>`);
   html.push(`<div class="options" id="lesenOptions"></div>`);
   html.push(`<div class="check-wrap"><button class="btn primary" id="btnCheckLesen">Check Answers</button></div>`);
@@ -600,7 +704,7 @@ function renderLesen(body, d) {
   (it.questions || []).forEach((q, i) => {
     const o = document.createElement("div");
     o.className = "option";
-    o.innerHTML = `<input type="radio" name="q${i}" value="${i}"><span class="label">${esc(q.q)}</span>`;
+    o.innerHTML = `<span class="label">${esc(q.q)}</span>`;
     q.options.forEach((opt, j) => {
       const lab = document.createElement("label");
       lab.className = "opt-label";
@@ -718,14 +822,15 @@ function fillVoices() {
   const de = state.voices.find((x) => x.lang === "de-DE");
   if (de) sel.value = de.voiceURI || de.name;
   $("#btnTestVoice").onclick = () => {
-    if ("speechSynthesis" in window) {
+    try {
+      if (!("speechSynthesis" in window)) { toast("Speech synthesis not available"); return; }
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance("Guten Tag. Dies ist ein Test auf Deutsch.");
       u.lang = "de-DE"; u.rate = state.user.voiceRate || 1.0;
       const v = state.voices.find((x) => x.lang === "de-DE") || state.voices[0];
       if (v) u.voice = v;
       window.speechSynthesis.speak(u);
-    }
+    } catch (err) { toast("Audio unavailable: " + err.message); }
   };
   const hint = $("#noVoiceHint");
   if (hint) {
@@ -872,7 +977,7 @@ function checkLesen(it) {
     });
   });
   const fb = $("#lesenFeedback");
-  fb.innerHTML = `<div class="why show"><p><b>Score: ${correct} / ${qs.length}</b></p><p class="mt-6">${qs.map((q) => `<b>${q.item}:</b> ${esc(q.explanation)}`).join(" ")}</p></div>`;
+  fb.innerHTML = `<div class="why show"><p><b>Score: ${correct} / ${qs.length}</b></p><p class="mt-6">${qs.map((q, i) => `<b>${q.item ?? i + 1}:</b> ${esc(q.explanation)}`).join(" ")}</p></div>`;
   if (correct < qs.length) {
     const err = document.createElement("div");
     err.className = "errorlog-chip";
@@ -882,8 +987,8 @@ function checkLesen(it) {
         const sel = document.querySelector(`input[name="q${i}"]:checked`);
         const chosen = sel ? parseInt(sel.value, 10) : -1;
         if (chosen !== q.answer) {
-          state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === q.item));
-          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[q.answer] });
+          state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === (q.item ?? i)));
+          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[q.answer] });
           state.user.errorTags["Synonym Trap"] = (state.user.errorTags["Synonym Trap"] || 0) + 1;
         }
       });
@@ -927,8 +1032,8 @@ function checkHoren(it) {
         const sel = document.querySelector(`input[name="q${i}"]:checked`);
         const chosen = sel ? parseInt(sel.value, 10) : -1;
         if (chosen !== q.answer) {
-          state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === q.item));
-          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[q.answer] });
+          state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === (q.item ?? i)));
+          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[q.answer] });
           state.user.errorTags["H\u00f6ren detail"] = (state.user.errorTags["H\u00f6ren detail"] || 0) + 1;
         }
       });
@@ -948,11 +1053,20 @@ function checkHoren(it) {
 function markDone(mode) {
   if (!currentRunner) return;
   const day = currentRunner.day;
+  const area = $("#writeArea");
+  if (area && area.value.trim()) {
+    if (!state.user.journal) state.user.journal = [];
+    const text = area.value.trim();
+    if (!state.user.journal.some((e) => e.day === day.day_id && e.text === text)) {
+      state.user.journal.push({ day: day.day_id, text });
+    }
+  }
   state.user.done[day.day_id] = { mode, ts: new Date().toISOString() };
   saveUser();
   renderToday();
   renderRoadmap();
   renderProgress();
+  renderDrill();
   showView("today");
   toast(`Day ${day.day_id} marked ${mode}`);
 }
@@ -960,17 +1074,105 @@ $("#btnMarkDone").onclick = () => markDone("standard");
 $("#btnMarkLazy").onclick = () => markDone("lazy");
 $("#btnBack").onclick = () => { showView("today"); };
 
+/* ---------------- persistence (safe localStorage wrapper) ---------------- */
+const MEMORY = {};
+const ls = {
+  get: (key) => {
+    try { const v = localStorage.getItem(key); if (v !== null) return JSON.parse(v); } catch (e) {}
+    return MEMORY[key];
+  },
+  set: (key, val) => {
+    try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) {}
+    MEMORY[key] = val;
+    return false;
+  },
+};
+const lsAvailable = ls.set("__ls_probe__", 1);
+ls.set("__ls_probe__", undefined);
+delete MEMORY["__ls_probe__"];
+let lsBannerShown = false;
+function showLsBanner() {
+  if (lsBannerShown || lsAvailable) return;
+  lsBannerShown = true;
+  const b = document.createElement("div");
+  b.className = "card banner warn";
+  b.innerHTML = "<b>Private browsing / storage limited:</b> progress is kept in memory only and clears when the tab closes. Export JSON to back up.";
+  const hub = $("#view-hub");
+  if (hub) hub.insertBefore(b, hub.firstChild);
+}
+function checkBackupReminder() {
+  const done = Object.keys(state.user.done || {}).length;
+  const items = done + (state.user.mistakes || []).length + (state.user.journal || []).length;
+  if (items < 5) return;
+  const last = state.user.lastBackupTs;
+  let stale = true;
+  if (last) {
+    const d = new Date(last).getTime();
+    stale = Date.now() - d > 7 * 86400000;
+  }
+  if (!stale) return;
+  const hub = $("#view-hub");
+  if (!hub || $("#backupReminder")) return;
+  const b = document.createElement("div");
+  b.id = "backupReminder";
+  b.className = "card banner accent";
+  b.innerHTML = "<b class=\"flex-1\">Consider backing up your progress</b><button class=\"btn small\" id=" + '"' + "btnDoBackup" + '"' + ">Export JSON</button>";
+  hub.insertBefore(b, hub.firstChild);
+  $("#btnDoBackup").onclick = $("#btnExportJson").onclick;
+}
+function saveUser() {
+  ls.set("goethe_study_user", state.user);
+}
+try {
+  const raw = ls.get("goethe_study_user");
+  if (raw) state.user = { ...state.user, ...JSON.parse(JSON.stringify(raw)) };
+} catch (e) {}
+showLsBanner();
+
 /* ---------------- theme ---------------- */
 const themeSwitch = $("#themeSwitch");
 const btnTheme = $("#btnTheme");
-const setTheme = (t) => {
+const SUN_SVG = '<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+const MOON_SVG = '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+const syncThemeUI = () => {
+  const t = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", t);
   state.user.theme = t;
+  if (themeSwitch) {
+    themeSwitch.setAttribute("aria-checked", t === "dark" ? "true" : "false");
+    themeSwitch.classList.toggle("on", t === "dark");
+  }
+  if (btnTheme) {
+    btnTheme.innerHTML = t === "dark" ? MOON_SVG : SUN_SVG;
+    btnTheme.setAttribute("title", t === "dark" ? "Switch to light mode" : "Switch to dark mode");
+  }
   saveUser();
 };
-themeSwitch.onclick = () => setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light");
-btnTheme.onclick = themeSwitch.onclick;
-if (state.user.theme === "light") setTheme("light");
+const setTheme = (t) => {
+  document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light");
+  syncThemeUI();
+};
+const toggleTheme = () => setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+if (themeSwitch) themeSwitch.onclick = toggleTheme;
+if (btnTheme) btnTheme.onclick = toggleTheme;
+if (themeSwitch) themeSwitch.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleTheme(); } };
+const initialTheme = state.user.theme === "dark" ? "dark" : "light";
+document.documentElement.setAttribute("data-theme", initialTheme);
+syncThemeUI();
+
+// Hub TTS speed: strictly ascending, active state reflected in UI
+const rateMap = [["rateMinus", 0.75], ["ratePlus", 0.85], ["rateOne", 1.0]];
+const syncHubRate = () => {
+  const r = state.user.voiceRate || 1.0;
+  rateMap.forEach(([id, v]) => { const b = $("#" + id); if (b) b.classList.toggle("active", Math.abs(v - r) < 0.001); });
+  const lab = $("#rateValHub");
+  if (lab) lab.textContent = r + "x";
+};
+rateMap.forEach(([id, v]) => {
+  const b = $("#" + id);
+  if (b) b.onclick = () => { state.user.voiceRate = v; saveUser(); syncHubRate(); };
+});
+syncHubRate();
 
 /* ---------------- install PWA ---------------- */
 const btnInstall = $("#btnInstall");
@@ -1094,7 +1296,7 @@ $("#btnReset").onclick = () => {
 };
 $("#btnConfirmReset").onclick = () => {
   if ($("#resetInput").value.trim() === "RESET") {
-    state.user = { done: {}, mistakes: [], journal: [], errorTags: {}, theme: "dark", voiceRate: 1.0, zertivaUrl: CONFIG.zertivaDefault };
+    state.user = { done: {}, mistakes: [], journal: [], errorTags: {}, practiced: [], theme: "light", voiceRate: 1.0, zertivaUrl: CONFIG.zertivaDefault };
     saveUser();
     $("#resetConfirm").classList.add("hidden");
     renderToday(); renderRoadmap(); renderProgress(); renderDrill();
@@ -1184,57 +1386,3 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
-/* ---------------- persistence (safe localStorage wrapper) ---------------- */
-const MEMORY = {};
-const ls = {
-  get: (key) => {
-    try { const v = localStorage.getItem(key); if (v !== null) return JSON.parse(v); } catch (e) {}
-    return MEMORY[key];
-  },
-  set: (key, val) => {
-    try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) {}
-    MEMORY[key] = val;
-    return false;
-  },
-};
-const lsAvailable = ls.set("__ls_probe__", 1);
-ls.set("__ls_probe__", undefined);
-delete MEMORY["__ls_probe__"];
-let lsBannerShown = false;
-function showLsBanner() {
-  if (lsBannerShown || lsAvailable) return;
-  lsBannerShown = true;
-  const b = document.createElement("div");
-  b.className = "card banner warn";
-  b.innerHTML = "<b>Private browsing / storage limited:</b> progress is kept in memory only and clears when the tab closes. Export JSON to back up.";
-  const hub = $("#view-hub");
-  if (hub) hub.insertBefore(b, hub.firstChild);
-}
-function checkBackupReminder() {
-  const done = Object.keys(state.user.done || {}).length;
-  const items = done + (state.user.mistakes || []).length + (state.user.journal || []).length;
-  if (items < 5) return;
-  const last = state.user.lastBackupTs;
-  let stale = true;
-  if (last) {
-    const d = new Date(last).getTime();
-    stale = Date.now() - d > 7 * 86400000;
-  }
-  if (!stale) return;
-  const hub = $("#view-hub");
-  if (!hub || $("#backupReminder")) return;
-  const b = document.createElement("div");
-  b.id = "backupReminder";
-  b.className = "card banner accent";
-  b.innerHTML = "<b class=\"flex-1\">Consider backing up your progress</b><button class=\"btn small\" id=" + '"' + "btnDoBackup" + '"' + ">Export JSON</button>";
-  hub.insertBefore(b, hub.firstChild);
-  $("#btnDoBackup").onclick = $("#btnExportJson").onclick;
-}
-function saveUser() {
-  ls.set("goethe_study_user", state.user);
-}
-try {
-  const raw = ls.get("goethe_study_user");
-  if (raw) state.user = { ...state.user, ...JSON.parse(JSON.stringify(raw)) };
-} catch (e) {}
-showLsBanner();

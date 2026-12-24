@@ -45,6 +45,8 @@
         <div class="module" id="missionModule">Loading&hellip;</div>
         <div class="preview hidden" id="missionPreview"></div>
         <div class="progress-bar" id="progressBarWrap"><div class="progress-segs" id="progressFill"></div></div>
+        <button class="btn primary btn-block" id="btnOpenToday">Start D01</button>
+        <div class="flex-row mt-8" id="resumeActions"></div>
         <div class="energy" id="energyBar">
           <button class="btn outline" id="btnLazy"><svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Lazy 5m</button>
           <button class="btn primary" id="btnStandard"><svg viewBox="0 0 24 24" width="16" height="16"><polyline points="20 6 9 17 4 12"/></svg> Standard 30m</button>
@@ -53,12 +55,9 @@
         <div class="momentum" id="momentumStrip">
           <div class="stat"><span class="val" id="streakVal">0</span><span class="lab">streak</span></div>
           <div class="stat"><span class="val" id="doneVal">0</span><span class="lab" id="doneLabel"> / 70 done</span></div>
-          <div class="stat"><span class="val" id="b1Val">11 Jan</span><span class="lab">B1 start</span></div>
+          <div class="stat"><span class="val">D70</span><span class="lab">Plan end</span></div>
         </div>
-        <div class="countdown" id="countdownEl"></div>
-        <div class="zertiva-chip" id="zertivaChip" title="Open Zertiva B1 Studio">
-          &#8599; <span>zertiva-b1.vercel.app</span>
-        </div>
+        <div class="countdown hidden" id="countdownEl"></div>
       </div>
       <div class="week-strip" id="weekStrip"></div>
       <div class="bridge-day" id="bridgeOfDay" class="hidden"></div>
@@ -67,7 +66,7 @@
 
     <!-- ============ ROADMAP ============ -->
     <section id="view-roadmap" class="view">
-      <h2><span class="kicker">Roadmap</span> <span id="planDaysLabel">70</span>-Day Plan</h2>
+      <h2><span class="kicker">Roadmap</span> <span id="planDaysLabel">70-Day Plan</span></h2>
       <div class="week-pills" id="weekPills"></div>
       <div class="filters" id="roadmapFilters"></div>
       <div id="roadmapList"></div>
@@ -95,51 +94,43 @@
     </section>
 
     <!-- ============ HUB ============ -->
-    <section id="view-hub" class="view">
+<section id="view-hub" class="view">
       <h2><span class="kicker">Hub</span> Settings &amp; Backup</h2>
-      <div class="section">
-        <h3>Zertiva B1 Studio Connector</h3>
-        <p class="subtle">Pair with your Zertiva B1 studio (read-only URL; your data stays local).</p>
-        <div class="input-row">
-          <input type="text" id="zertivaUrl" placeholder="https://zertiva-b1.vercel.app" value="https://zertiva-b1.vercel.app">
-          <button class="btn primary small" id="btnOpenZertiva">Open Zertiva</button>
-        </div>
-        <button class="btn outline" id="btnDownloadPack">Download zertiva_b1_pack.json</button>
-        <span class="chip experimental" title="Experimental pack — match field names with your Zertiva export JSON before importing">experimental pack</span>
-        <p class="subtle">Import that JSON into Zertiva&rsquo;s JSON Manager. Cross-domain localStorage is isolated, so this file is the bridge.</p>
-      </div>
+
       <div class="section">
         <h3>Theme &amp; Audio</h3>
-        <div class="toggles"><label>Dark mode</label><label class="switch" id="themeSwitch"></label></div>
+        <div class="toggles"><label>Dark mode</label><label class="switch" id="themeSwitch" role="switch" aria-checked="false" tabindex="0"></label></div>
         <label class="font-sm text-muted">German voice (Web Speech)</label>
         <select id="voiceSelect" class="voice-select"></select>
-        <div class="flex-row mt-8">
-          <button class="btn outline small" id="rateMinus">0.75x</button>
-          <button class="btn outline small" id="rateOne">1.0x</button>
-          <button class="btn outline small" id="ratePlus">0.85x</button>
+        <div class="flex-row mt-8" id="hubSpeedRow" role="group" aria-label="Text-to-speech speed">
+          <button class="btn outline small rate-btn" id="rateMinus" data-rate="0.75">0.75x</button>
+          <button class="btn outline small rate-btn" id="ratePlus" data-rate="0.85">0.85x</button>
+          <button class="btn outline small rate-btn active" id="rateOne" data-rate="1.0">1.0x</button>
           <button class="btn outline small" id="btnTestVoice">&#128266; Test de-DE</button>
         </div>
-        <p class="subtle" id="voiceHint">Open on Android Chrome/Edge for best German voices.</p>
+        <p class="subtle">Speed: <span id="rateValHub">1.0x</span>. Open on Android Chrome/Edge for best German voices.</p>
       </div>
+
       <div class="section">
         <h3>Backup &amp; Reset</h3>
-<div class="flex-row-wrap">
+        <div class="btn-grid">
           <button class="btn outline" id="btnExportJson">Export JSON</button>
           <button class="btn outline" id="btnShareJson">Share Backup JSON</button>
           <button class="btn outline" id="btnExportCsv">Export CSV</button>
           <button class="btn outline" id="btnImportJson">Import JSON</button>
           <input type="file" id="fileImport" accept=".json" class="hidden">
+          <button class="btn outline" id="btnRefreshSw">Offline Cache Refresh</button>
+          <button class="btn outline" id="btnInstallApp">Install App (PWA)</button>
+          <button class="btn outline danger" id="btnReset">Reset All Progress</button>
         </div>
-        <button class="btn outline" id="btnRefreshSw">Offline Cache Refresh</button>
-        <button class="btn outline" id="btnInstallApp">Install App (PWA)</button>
-<button class="btn outline danger" id="btnReset">Double-Confirm Reset</button>
         <div id="resetConfirm" class="hidden mt-8">
-        <p class="subtle">Type <b>RESET</b> to erase all local progress.</p>
-        <input type="text" id="resetInput" placeholder="RESET">
-        <button class="btn danger small" id="btnConfirmReset">Confirm Reset</button>
+          <p class="subtle">Type <b>RESET</b> to erase all local progress.</p>
+          <input type="text" id="resetInput" placeholder="RESET">
+          <button class="btn danger small" id="btnConfirmReset">Confirm Reset</button>
         </div>
       </div>
-      <div class="section mt-14">
+
+      <div class="section">
         <h3>Sub-Apps &amp; Connections</h3>
         <p class="subtle">Same progress, shared localStorage. Open any entry point.</p>
         <div class="flex-row-wrap">
@@ -147,10 +138,22 @@
           <a href="/quick/" class="btn outline">5-Min Quick (/quick/)</a>
           <a href="/bridge/" class="btn outline">Bridge Clinic (/bridge/)</a>
         </div>
-        <div class="mt-6">
-          <a href="https://zertiva-b1.vercel.app" target="_blank" rel="noopener noreferrer" class="btn outline">Open Zertiva B1 (Separate App)</a>
-        </div>
+        <p class="subtle">B1/Zertiva integration is paused; see B1 Connector below.</p>
       </div>
+
+      <details class="section" id="b1ConnectorWrap">
+        <summary>B1 Connector (Paused / Deferred)</summary>
+        <div class="connector-paused">
+          <p class="subtle">The Zertiva B1 deployment is not available (404). Integration is paused until A2 milestones are complete. No external link is opened.</p>
+          <div class="input-row">
+            <input type="text" id="zertivaUrl" value="https://zertiva-b1.vercel.app" readonly aria-label="Paused Zertiva URL">
+            <button class="btn outline small" id="btnOpenZertiva" disabled>Open Zertiva (paused)</button>
+          </div>
+          <button class="btn outline" id="btnDownloadPack">Download zertiva_b1_pack.json</button>
+          <span class="chip experimental">experimental pack</span>
+          <p class="subtle">Local JSON only; the pack is for your own Zertiva JSON Manager import.</p>
+        </div>
+      </details>
     </section>
 
     <!-- ============ DAY RUNNER ============ -->
@@ -161,7 +164,7 @@
       </div>
       <div class="runner-meta" id="runnerMeta"></div>
       <div id="runnerBody"></div>
-      <div class="card" id="runnerTheory" class="mt-14 hidden">
+      <div class="card mt-14 hidden" id="runnerTheory">
         <h3>30-Minute A2 Learning Theory</h3>
         <div id="runnerTheoryBody"></div>
       </div>

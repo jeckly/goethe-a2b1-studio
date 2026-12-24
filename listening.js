@@ -5,7 +5,7 @@
     const lines = (options.lines || []).filter(line => line && typeof line.text === "string" && line.text.trim());
     const synth = window.speechSynthesis;
     let index = 0, phase = "idle", generation = 0, watchdog = null, disposed = false, finished = false, singleLine = false, lineDone = false;
-    let endedWhilePaused = false;
+    let endedWhilePaused = false, restartOnResume = false;
     let rate = [0.75, 0.85, 1].includes(Number(options.rate)) ? Number(options.rate) : 1;
     let distinct = options.distinctVoices !== false;
     host.innerHTML = `<div class="listen-controls">
@@ -80,6 +80,7 @@
       if (supported) { try { synth.cancel(); } catch (err) {} }
       phase = "idle";
       endedWhilePaused = false;
+      restartOnResume = false;
       finished = false;
       singleLine = false;
       lineDone = false;
@@ -141,7 +142,10 @@
         try { synth.pause(); paint(); } catch (err) { fail(); }
       } else if (phase === "paused") {
         phase = "playing";
-        if (endedWhilePaused) {
+        if (restartOnResume) {
+          restartOnResume = false;
+          speak();
+        } else if (endedWhilePaused) {
           endedWhilePaused = false;
           if (singleLine) { singleLine = false; lineDone = true; phase = "idle"; }
           else if (index + 1 < lines.length) {
@@ -177,11 +181,19 @@
       button.onclick = () => {
         const playing = phase === "playing";
         const waiting = phase === "waiting";
+        const paused = phase === "paused";
+        const ended = endedWhilePaused;
         const wasSingle = singleLine;
         const wasLineDone = lineDone;
         cancel(); rate = Number(button.dataset.rate);
         if (options.onRate) options.onRate(rate);
         if (waiting) phase = "waiting";
+        if (paused) {
+          phase = "paused";
+          endedWhilePaused = ended;
+          restartOnResume = !ended;
+          singleLine = wasSingle;
+        }
         lineDone = wasLineDone;
         paint(); if (playing) { singleLine = wasSingle; speak(); }
       };

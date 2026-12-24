@@ -37,6 +37,10 @@
   </nav>
 
   <main class="main" id="mainContent" tabindex="-1">
+    <div id="storageWarning" class="card banner warn hidden" role="alert">
+      <span class="flex-1">Storage is unavailable or full. Recent changes may be lost when you close this tab. Export your progress in Hub.</span>
+      <button class="btn outline small" id="btnStorageHub">Open Hub</button>
+    </div>
 
     <!-- ============ TODAY ============ -->
     <section id="view-today" class="view active">
@@ -48,7 +52,7 @@
         <p class="mission-hint" id="missionHint"></p>
         <div class="preview hidden" id="missionPreview"></div>
         <div class="progress-bar" id="progressBarWrap"><div class="progress-segs" id="progressFill"></div></div>
-        <button class="btn primary btn-block" id="btnOpenToday">Start D01</button>
+        <button class="btn primary btn-block" id="btnOpenToday" disabled>Loading…</button>
         <div class="flex-row mt-8" id="resumeActions"></div>
         <div class="energy" id="energyBar">
           <button class="btn outline" id="btnLazy"><svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Lazy 5m</button>
@@ -235,10 +239,14 @@
         <div id="runnerTheoryBody"></div>
       </div>
       <div class="card mt-12" id="runnerActions">
-        <h3>Tag Day</h3>
-        <div class="flex-row">
+        <h3>Session status</h3>
+        <div class="flex-row" id="completionActions">
           <button class="btn outline" id="btnMarkLazy">&#9881; Mark Lazy 5m Done</button>
           <button class="btn primary" id="btnMarkDone">&#10003; Mark Day Done</button>
+        </div>
+        <div id="reopenActions" class="hidden">
+          <p class="subtle" id="completionStatus" role="status"></p>
+          <button class="btn outline mt-8" id="btnReopenDay">Reopen day</button>
         </div>
         <div id="errorTags" class="flex-row-wrap mt-8 gap-6"></div>
         <div id="runnerToast" class="toast"></div>

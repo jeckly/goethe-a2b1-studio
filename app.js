@@ -98,6 +98,7 @@ const showView = (id) => {
   });
   window.scrollTo(0, 0);
   if (id === "roadmap" && state.daysIndex.length) renderRoadmap();
+  if (id === "listening") renderListeningPractice();
   if (previous !== `view-${id}`) {
     const heading = $(`#view-${id} h2`);
     if (heading) {
@@ -377,6 +378,46 @@ function lessonStatus(day) {
   if (state.user.done[day.day_id]) return "Complete";
   if ((state.user.sessionModes || {})[day.day_id] || (state.user.drafts || {})[day.day_id]) return "In progress";
   return "To do";
+}
+
+let listeningFilter = "All";
+function renderListeningPractice() {
+  const lessons = state.daysIndex.filter(day => /^(hören|horen)$/i.test(day.module || ""));
+  const suggested = lessons.find(day => lessonStatus(day) === "In progress")
+    || lessons.find(day => lessonStatus(day) !== "Complete");
+  const start = $("#btnStartListening");
+  start.disabled = !suggested;
+  start.textContent = suggested ? "Start suggested lesson" : "Plan complete";
+  $("#listeningSuggestion").textContent = suggested
+    ? suggested.day_id + " · " + suggested.title + " · " + suggested.minutes + " min"
+    : lessons.length ? "All listening lessons are complete. Choose any lesson to review." : "No listening lessons available.";
+  start.onclick = () => { if (suggested) openDay(suggested.day_id); };
+  const filtered = lessons.filter(day => listeningFilter === "All"
+    || (listeningFilter === "Complete" ? lessonStatus(day) === "Complete" : lessonStatus(day) !== "Complete"));
+  $("#listeningCount").textContent = filtered.length + " of " + lessons.length + " listening lessons";
+  const list = $("#listeningLessons");
+  list.innerHTML = "";
+  if (!filtered.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty"; empty.textContent = "No lessons match this filter.";
+    list.appendChild(empty);
+  }
+  filtered.forEach(day => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "day-row";
+    const status = lessonStatus(day);
+    button.innerHTML = `<span class="num">${esc(day.day_id)}</span>
+      <span class="info"><span class="title">${esc(day.title)}</span>
+      <span class="meta">Week ${day.week_num} · ${esc(day.level_badge)} · ${day.minutes} min</span></span>
+      <span class="${status === "Complete" ? "done" : "lazy"}">${status}</span>`;
+    button.onclick = () => openDay(day.day_id);
+    list.appendChild(button);
+  });
+  $$("[data-listen-filter]").forEach(button => {
+    const active = button.dataset.listenFilter === listeningFilter;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
 }
 function renderRoadmap() {
   const pills = $("#weekPills");
@@ -1037,108 +1078,46 @@ function renderLesen(body, d) {
 /* ---------- Hörer ---------- */
 function renderHoren(body, d) {
   const it = d.items[0] || {};
-  const sol = d.solution || {};
-  const transcript = sol.transcript || [];
-  let html = `<div class="audio-player"><h4>H\u00f6ren \u2014 Dialogue (speaker A/B)</h4>
-    <div class="audio-ctrls">
-      <button class="btn primary" id="btnPlay">\u25b6 Play</button>
-      <button class="btn outline" id="btnPause">\u2758\u2758 Pause</button>
-      <button class="btn outline" id="btnStop">\u25a0 Stop</button>
-      <button class="btn outline" id="btnPrev">\u23ee Prev</button>
-      <button class="btn outline" id="btnNext">\u23ed Next</button>
-    </div>
-    <div class="speed-pill"><span>Speed:</span> <span id="rateVal">1.0x</span></div>
-    <p class="subtle" id="audioPosition" aria-live="polite"></p>
-    <div class="flex-row mt-8" role="group" aria-label="Listening speed">
-      <button class="btn outline small runner-rate" data-rate="0.75">0.75x</button>
-      <button class="btn outline small runner-rate" data-rate="0.85">0.85x</button>
-      <button class="btn outline small runner-rate" data-rate="1">1.0x</button>
-    </div>
-    <p class="no-voice hidden" id="noVoiceHint">No German voice detected &mdash; open on Android Chrome/Edge or use Read Transcript after attempting.</p>
+  const transcript = (d.solution || {}).transcript || [];
+  body.innerHTML = `<div class="audio-player">
+    <h4>H&ouml;ren &mdash; Listening practice</h4>
+    <ol class="listen-guide">
+      <li>Listen once for the main idea.</li>
+      <li>Listen again for details. Repeat or move between lines if needed.</li>
+      <li>Answer the questions, then open the transcript to review.</li>
+    </ol>
+    <div id="listeningPlayer"></div>
   </div>
+  <details class="card mt-12" id="dictationPanel">
+    <summary>Optional dictation practice</summary>
+    <p class="subtle">Choose a line, listen, and type what you hear. Compare when you are ready.</p>
+    <label class="field-label" for="dictationLine">Dialogue line</label>
+    <select id="dictationLine"></select>
+    <button class="btn outline mt-8" id="dictationPlay">Play selected line</button>
+    <label class="field-label" for="dictationText">What you heard</label>
+    <textarea class="write-area" id="dictationText" maxlength="2000" lang="de"></textarea>
+    <p class="subtle" id="dictationSave" role="status"></p>
+    <button class="btn primary mt-8" id="dictationCompare">Compare words</button>
+    <div id="dictationResult" role="status"></div>
+  </details>
   <div class="options" id="horenOptions"></div>
   <div class="check-wrap"><button class="btn primary" id="btnCheckHoren">Check Answers</button></div>
+  <div id="horenFeedback" role="status"></div>
   <div class="transcript-wrap"><button class="btn outline" id="btnShowTrans" aria-expanded="false" aria-controls="horenTranscript">Show Transcript</button>
-    <div class="transcript" id="horenTranscript"></div></div>
-  <div id="horenFeedback"></div>`;
-  body.innerHTML = html;
-  const hasGermanVoice = state.voices.some((voice) => /^de(?:-|$)/i.test(voice.lang));
-  $("#noVoiceHint").classList.toggle("hidden", hasGermanVoice);
-  let lineIdx = 0, playing = false, paused = false, generation = 0;
-  let rate = state.user.voiceRate || 1.0;
-  const rateVal = $("#rateVal");
-  const playBtn = $("#btnPlay");
-  rateVal.textContent = rate + "x";
-  const updatePlayback = () => {
-    playBtn.textContent = paused ? "Resume" : playing ? "Pause" : "Play";
-    $("#audioPosition").textContent = transcript.length ? "Line " + (lineIdx + 1) + " of " + transcript.length : "No audio lines";
-  };
-  const stop = () => {
-    generation++;
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    playing = paused = false;
-    updatePlayback();
-  };
-  const speakLine = () => {
-    if (!transcript[lineIdx]) { stop(); lineIdx = 0; updatePlayback(); return; }
-    if (!("speechSynthesis" in window)) { stop(); toast("Speech synthesis unavailable."); return; }
-    const id = ++generation;
-    const u = new SpeechSynthesisUtterance(transcript[lineIdx].text);
-    u.lang = "de-DE"; u.rate = rate;
-    const voice = preferredVoice();
-    if (voice) u.voice = voice;
-    u.onend = () => {
-      if (id !== generation || !playing || paused) return;
-      lineIdx++;
-      if (lineIdx < transcript.length) speakLine();
-      else { playing = false; lineIdx = 0; updatePlayback(); }
-    };
-    u.onerror = () => {
-      if (id !== generation) return;
-      playing = paused = false; updatePlayback();
-      toast("Audio could not play. Try the transcript.");
-    };
-    window.speechSynthesis.speak(u);
-    updatePlayback();
-  };
-  const togglePlayback = () => {
-    if (!transcript.length) { toast("No transcript available"); return; }
-    if (!("speechSynthesis" in window)) { toast("Speech synthesis unavailable."); return; }
-    if (playing && !paused) {
-      window.speechSynthesis.pause(); paused = true; updatePlayback();
-    } else if (paused) {
-      window.speechSynthesis.resume(); paused = false; updatePlayback();
-    } else {
-      window.speechSynthesis.cancel(); playing = true; speakLine();
-    }
-  };
-  playBtn.onclick = togglePlayback;
-  $("#btnPause").onclick = () => { if (playing && !paused) togglePlayback(); };
-  $("#btnStop").onclick = () => { stop(); lineIdx = 0; updatePlayback(); };
-  $("#btnPrev").onclick = () => {
-    stop(); lineIdx = Math.max(0, lineIdx - 1); updatePlayback();
-  };
-  $("#btnNext").onclick = () => {
-    stop(); lineIdx = Math.min(Math.max(0, transcript.length - 1), lineIdx + 1); updatePlayback();
-  };
-  $$(".runner-rate").forEach((b) => {
-    b.classList.toggle("active", Number(b.dataset.rate) === rate);
-    b.onclick = () => {
-      const wasPlaying = playing && !paused;
-      stop();
-      rate = Number(b.dataset.rate); state.user.voiceRate = rate; saveUser();
-      rateVal.textContent = rate + "x"; syncHubRate();
-      $$(".runner-rate").forEach((r) => r.classList.toggle("active", r === b));
-      if (wasPlaying) { playing = true; speakLine(); }
-    };
+    <div class="transcript listen-transcript" id="horenTranscript" lang="de"></div></div>`;
+  const player = GoetheListening.mount($("#listeningPlayer"), {
+    lines: transcript, rate: state.user.voiceRate || 1, voiceUri: state.user.voiceUri,
+    distinctVoices: state.user.listenDistinctVoices,
+    onRate: (rate) => { state.user.voiceRate = rate; saveUser(); syncHubRate(); },
+    onDistinct: (value) => { state.user.listenDistinctVoices = value; saveUser(); }
   });
-  stopRunnerActivity = stop;
-  updatePlayback();
+  stopRunnerActivity = player.dispose;
+  mountDictation(transcript, player, d.day_id);
   (it.questions || []).forEach((q, i) => {
-    const o = document.createElement("div");
-    o.className = "option";
-    o.innerHTML = `<span class="label">${esc(q.q)}</span>`;
-    q.options.forEach((opt, j) => {
+    const o = document.createElement("fieldset");
+    o.className = "listen-question";
+    o.innerHTML = `<legend class="label">${i + 1}. ${esc(q.q)}</legend>`;
+    (q.options || []).forEach((opt, j) => {
       const lab = document.createElement("label");
       lab.className = "opt-label";
       lab.innerHTML = `<input type="radio" name="q${i}" value="${j}"><span>${esc(opt)}</span>`;
@@ -1146,30 +1125,98 @@ function renderHoren(body, d) {
     });
     $("#horenOptions").appendChild(o);
   });
+  $("#horenOptions").addEventListener("change", () => {
+    $("#horenFeedback").innerHTML = "";
+    $$("#horenOptions .opt-label").forEach(label => label.classList.remove("correct", "wrong"));
+  });
   $("#btnShowTrans").onclick = () => {
     const tr = $("#horenTranscript");
-    if (!tr.classList.contains("show")) {
-      tr.innerHTML = transcript.map((t) => `<div class="line"><span class="spk">${esc(t.speaker)}:</span> ${esc(t.text)}</div>`).join("");
-      tr.classList.add("show");
-    } else {
-      tr.classList.remove("show");
-    }
-    const shown = tr.classList.contains("show");
+    const shown = tr.classList.toggle("show");
+    if (shown) tr.innerHTML = transcript.map(t =>
+      `<div class="line"><span class="spk">${esc(t.speaker || "")}:</span> ${esc(t.text)}</div>`).join("");
     $("#btnShowTrans").setAttribute("aria-expanded", String(shown));
     $("#btnShowTrans").textContent = shown ? "Hide Transcript" : "Show Transcript";
   };
   $("#btnCheckHoren").onclick = () => checkHoren(it);
 }
+
+function compareDictation(expected, actual) {
+  const words = text => (text.normalize("NFC").match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || []);
+  const target = words(expected), entered = words(actual);
+  if (target.length > 300 || entered.length > 300) return null;
+  const a = target.map(w => w.toLocaleLowerCase("de")), b = entered.map(w => w.toLocaleLowerCase("de"));
+  const table = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      table[i][j] = a[i] === b[j] ? 1 + table[i + 1][j + 1] : Math.max(table[i + 1][j], table[i][j + 1]);
+    }
+  }
+  const matched = new Set();
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i] === b[j]) { matched.add(i); i++; j++; }
+    else if (table[i + 1][j] >= table[i][j + 1]) i++;
+    else j++;
+  }
+  return { target, matched, extra: b.length - matched.size };
+}
+
+function mountDictation(transcript, player, dayId) {
+  const lines = transcript.filter(line => line && typeof line.text === "string" && line.text.trim());
+  const select = $("#dictationLine"), area = $("#dictationText"), result = $("#dictationResult");
+  const compare = $("#dictationCompare"), saveStatus = $("#dictationSave");
+  lines.forEach((line, index) => {
+    const option = document.createElement("option");
+    option.value = index; option.textContent = "Line " + (index + 1) + (line.speaker ? " · " + line.speaker : "");
+    select.appendChild(option);
+  });
+  const draft = () => (state.user.listenDictation || {})[dayId] || {};
+  const restore = () => {
+    area.value = (draft()[select.value] || {}).text || "";
+    result.innerHTML = ""; saveStatus.textContent = area.value ? "Saved draft restored." : "";
+    compare.disabled = !area.value.trim();
+  };
+  $("#dictationPlay").disabled = !lines.length || !("speechSynthesis" in window);
+  $("#dictationPlay").onclick = () => player.playLine(Number(select.value));
+  select.onchange = () => { player.stop(); restore(); };
+  area.oninput = () => {
+    if (!state.user.listenDictation) state.user.listenDictation = {};
+    if (!state.user.listenDictation[dayId]) state.user.listenDictation[dayId] = {};
+    state.user.listenDictation[dayId][select.value] = { text: area.value, updatedAt: new Date().toISOString() };
+    saveStatus.textContent = saveUser() ? "Draft saved on this device." : "Draft is available for this session only.";
+    result.innerHTML = ""; compare.disabled = !area.value.trim();
+  };
+  compare.onclick = () => {
+    const line = lines[Number(select.value)];
+    if (!line || !area.value.trim()) return;
+    player.stop();
+    const comparison = compareDictation(line.text, area.value);
+    if (!comparison) { result.textContent = "Please compare a shorter passage."; return; }
+    result.innerHTML = `<p class="subtle">Word match: ${comparison.matched.size} of ${comparison.target.length} target words.
+      ${comparison.extra} extra words. Case and punctuation are ignored.</p>
+      <p class="dictation-target" lang="de">${comparison.target.map((word, i) =>
+        `<span class="${comparison.matched.has(i) ? "word-match" : "word-missing"}">${esc(word)}</span>`).join(" ")}</p>
+      <p class="listen-transcript" lang="de">${esc(line.text)}</p>`;
+  };
+  if (!lines.length) { select.disabled = area.disabled = compare.disabled = true; }
+  restore();
+}
 function preferredVoice() {
-  return state.voices.find((v) => (v.voiceURI || v.name) === state.user.voiceUri)
-    || state.voices.find((v) => v.lang === "de-DE")
-    || state.voices.find((v) => v.lang.toLowerCase().startsWith("de"));
+  const voices = state.voices.filter((v) => /^de(?:-|_|$)/i.test(v.lang || ""));
+  return voices.find((v) => (v.voiceURI || v.name) === state.user.voiceUri)
+    || voices.find((v) => /^de-DE$/i.test(v.lang)) || voices[0];
 }
 function fillVoices() {
   const sel = $("#voiceSelect");
   if (!sel) return;
   sel.innerHTML = "";
-  (state.voices || []).forEach((v) => {
+  const german = (state.voices || []).filter((v) => /^de(?:-|_|$)/i.test(v.lang || ""));
+  sel.disabled = !german.length;
+  if (!german.length) {
+    const option = document.createElement("option");
+    option.textContent = "No German voice detected";
+    sel.appendChild(option);
+  }
+  german.forEach((v) => {
     const o = document.createElement("option");
     o.value = v.voiceURI || v.name;
     o.textContent = `${v.name} (${v.lang})`;
@@ -1185,15 +1232,11 @@ function fillVoices() {
       const u = new SpeechSynthesisUtterance("Guten Tag. Dies ist ein Test auf Deutsch.");
       u.lang = "de-DE"; u.rate = state.user.voiceRate || 1.0;
       const v = preferredVoice();
-      if (v) u.voice = v;
+      if (!v) { toast("No German voice detected. Check device speech settings."); return; }
+      u.voice = v;
       window.speechSynthesis.speak(u);
     } catch (err) { toast("Audio unavailable: " + err.message); }
   };
-  const hint = $("#noVoiceHint");
-  if (hint) {
-    const hasDe = state.voices && state.voices.some((x) => x.lang === "de-DE");
-    hint.classList.toggle("hidden", hasDe);
-  }
 }
 
 /* ---------- Schreiben ---------- */
@@ -1374,7 +1417,7 @@ function checkLesen(it) {
   qs.forEach((q, i) => {
     const sel = document.querySelector(`input[name="q${i}"]:checked`);
     const chosen = sel ? parseInt(sel.value, 10) : -1;
-    const ok = chosen === q.answer;
+    const ok = chosen === GoetheQuiz.answerIndex(q);
     if (ok) correct++;
     const opts = qs[i].options;
     const labels = document.querySelectorAll(`input[name="q${i}"]`);
@@ -1382,8 +1425,8 @@ function checkLesen(it) {
       const parent = lab.closest(".opt-label");
       if (!parent) return;
       parent.classList.remove("correct", "wrong");
-      if (j === q.answer) parent.classList.add("correct");
-      else if (j === chosen && chosen !== q.answer) parent.classList.add("wrong");
+      if (j === GoetheQuiz.answerIndex(q)) parent.classList.add("correct");
+      else if (j === chosen && chosen !== GoetheQuiz.answerIndex(q)) parent.classList.add("wrong");
     });
   });
   recordAssessment(correct, qs.length);
@@ -1398,10 +1441,10 @@ function checkLesen(it) {
       qs.forEach((q, i) => {
         const sel = document.querySelector(`input[name="q${i}"]:checked`);
         const chosen = sel ? parseInt(sel.value, 10) : -1;
-        if (chosen !== q.answer) {
+        if (chosen !== GoetheQuiz.answerIndex(q)) {
           const alreadyLogged = state.user.mistakes.some((m) => m.day === currentRunner.day.day_id && m.item === (q.item ?? i));
           state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === (q.item ?? i)));
-          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[q.answer] });
+          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[GoetheQuiz.answerIndex(q)] });
           if (!alreadyLogged) state.user.errorTags["Synonym Trap"] = (state.user.errorTags["Synonym Trap"] || 0) + 1;
         }
       });
@@ -1421,25 +1464,32 @@ function checkLesen(it) {
 
 function checkHoren(it) {
   const qs = it.questions || [];
+  const missing = qs.findIndex((q, i) => !document.querySelector(`#horenOptions input[name="q${i}"]:checked`));
+  if (missing !== -1) {
+    $("#horenFeedback").textContent = "Answer every question before checking.";
+    $(`#horenOptions input[name="q${missing}"]`)?.focus();
+    return;
+  }
   let correct = 0;
   qs.forEach((q, i) => {
     const sel = document.querySelector(`input[name="q${i}"]:checked`);
     const chosen = sel ? parseInt(sel.value, 10) : -1;
-    const ok = chosen === q.answer;
+    const ok = chosen === GoetheQuiz.answerIndex(q);
     if (ok) correct++;
     const labels = document.querySelectorAll(`input[name="q${i}"]`);
     labels.forEach((lab, j) => {
       const parent = lab.closest(".opt-label");
       if (!parent) return;
       parent.classList.remove("correct", "wrong");
-      if (j === q.answer) parent.classList.add("correct");
-      else if (j === chosen && chosen !== q.answer) parent.classList.add("wrong");
+      if (j === GoetheQuiz.answerIndex(q)) parent.classList.add("correct");
+      else if (j === chosen && chosen !== GoetheQuiz.answerIndex(q)) parent.classList.add("wrong");
     });
   });
   recordAssessment(correct, qs.length);
   const fb = $("#horenFeedback");
   fb.innerHTML = `<div class="why show"><p><b>Score: ${correct} / ${qs.length}</b></p>
-    <p class="mt-6">${qs.map((q, i) => `<b>${i + 1}:</b> ${esc(q.explanation || "")}`).join(" ")}</p></div>`;
+    <ol class="listen-guide">${qs.map(q => `<li><b>Answer:</b> ${esc(q.options[GoetheQuiz.answerIndex(q)] || "")}
+      <p>${esc(q.explanation || "")}</p></li>`).join("")}</ol></div>`;
   if (correct < qs.length) {
     const err = document.createElement("button");
     err.type = "button";
@@ -1449,10 +1499,10 @@ function checkHoren(it) {
       qs.forEach((q, i) => {
         const sel = document.querySelector(`input[name="q${i}"]:checked`);
         const chosen = sel ? parseInt(sel.value, 10) : -1;
-        if (chosen !== q.answer) {
+        if (chosen !== GoetheQuiz.answerIndex(q)) {
           const alreadyLogged = state.user.mistakes.some((m) => m.day === currentRunner.day.day_id && m.item === (q.item ?? i));
           state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === (q.item ?? i)));
-          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[q.answer] });
+          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[GoetheQuiz.answerIndex(q)] });
           if (!alreadyLogged) state.user.errorTags["H\u00f6ren detail"] = (state.user.errorTags["H\u00f6ren detail"] || 0) + 1;
         }
       });
@@ -1510,7 +1560,7 @@ function markDone(mode) {
   renderRoadmap();
   renderProgress();
   renderDrill();
-  showView("today");
+  showView(runnerReturnView === "listening" ? "listening" : "today");
   toast(`Day ${day.day_id} marked ${mode}`);
 }
 $("#btnMarkDone").onclick = () => markDone(currentRunner?.mode || "standard");
@@ -1763,6 +1813,18 @@ function mergeImport(imp) {
       if (typeof text === "string" && !(phrase in state.user.bridgeDrafts)) state.user.bridgeDrafts[phrase] = text;
     });
   }
+  if (imp.listenDictation && typeof imp.listenDictation === "object") {
+    if (!state.user.listenDictation) state.user.listenDictation = {};
+    Object.entries(imp.listenDictation).forEach(([day, lines]) => {
+      if (!lines || typeof lines !== "object") return;
+      if (!state.user.listenDictation[day]) state.user.listenDictation[day] = {};
+      Object.entries(lines).forEach(([line, draft]) => {
+        if (!draft || typeof draft.text !== "string") return;
+        const old = state.user.listenDictation[day][line];
+        if (!old || (draft.updatedAt || "") > (old.updatedAt || "")) state.user.listenDictation[day][line] = draft;
+      });
+    });
+  }
   if (imp.sessionModes && typeof imp.sessionModes === "object") {
     if (!state.user.sessionModes) state.user.sessionModes = {};
     Object.entries(imp.sessionModes).forEach(([day, mode]) => {
@@ -1786,6 +1848,9 @@ function mergeImport(imp) {
     });
   }
   if (["light", "dark"].includes(imp.theme)) setTheme(imp.theme);
+  if (typeof imp.listenDistinctVoices === "boolean" && typeof state.user.listenDistinctVoices !== "boolean") {
+    state.user.listenDistinctVoices = imp.listenDistinctVoices;
+  }
   if ([0.75, 0.85, 1].includes(imp.voiceRate)) state.user.voiceRate = imp.voiceRate;
   if (typeof imp.voiceUri === "string") state.user.voiceUri = imp.voiceUri;
   if (typeof imp.lastDay === "string") state.user.lastDay = imp.lastDay;
@@ -1931,9 +1996,18 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "]") { navigateDay(1); }
 });
 document.addEventListener("DOMContentLoaded", () => {
-  loadData();
+  loadData().then(() => {
+    if (new URLSearchParams(location.search).get("view") === "listening" && state.daysIndex.length) showView("listening");
+  });
   registerSw();
   checkBackupReminder();
+  $("#btnListeningPractice").onclick = () => showView("listening");
+  $("#btnDrillListening").onclick = () => showView("listening");
+  $("#btnListeningBack").onclick = () => showView("today");
+  $("#btnListeningSettings").onclick = () => showView("hub");
+  $$("[data-listen-filter]").forEach(button => {
+    button.onclick = () => { listeningFilter = button.dataset.listenFilter; renderListeningPractice(); };
+  });
   // bottom nav (mobile) + sidebar (desktop) click handlers
   $$(".nav-item").forEach((item) => {
     if (item.dataset.view === "today") item.setAttribute("aria-current", "page");
@@ -1958,6 +2032,7 @@ window.addEventListener("storage", (event) => {
     const view = $(".view.active")?.id;
     if (view === "view-today") renderToday();
     if (view === "view-roadmap") renderRoadmap();
+    if (view === "view-listening") renderListeningPractice();
     if (view === "view-drill") renderDrill();
     if (view === "view-progress") renderProgress();
   } catch (err) {}

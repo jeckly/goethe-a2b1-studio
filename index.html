@@ -13,6 +13,7 @@
 <link rel="icon" sizes="192x192" href="/icons/icon-192.png">
 <link rel="icon" sizes="512x512" href="/icons/icon-512.png">
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/listening.css">
 </head>
 <body>
 <a class="skip-link" href="#mainContent">Skip to study content</a>
@@ -62,8 +63,34 @@
         <div class="countdown hidden" id="countdownEl"></div>
       </div>
       <div class="week-strip" id="weekStrip"></div>
+      <div class="card mt-12">
+        <h3>Listening practice</h3>
+        <p class="subtle">Choose a Hören lesson, repeat lines, and review your answers.</p>
+        <button class="btn outline mt-8" id="btnListeningPractice">Open listening practice</button>
+      </div>
       <div class="bridge-day hidden" id="bridgeOfDay"></div>
       <p class="subtle" id="todaySub">Pick an energy mode to start today&rsquo;s mission.</p>
+    </section>
+
+    <section id="view-listening" class="view hidden">
+      <h2><span class="kicker">H&ouml;ren</span> Listening practice</h2>
+      <p class="subtle">Practice any listening lesson in the plan. Opening a lesson does not mark it complete.</p>
+      <div class="card mt-12">
+        <h3>Suggested lesson</h3>
+        <p class="subtle" id="listeningSuggestion"></p>
+        <button class="btn primary mt-8" id="btnStartListening" disabled>Start suggested lesson</button>
+      </div>
+      <div class="filters mt-12" role="group" aria-label="Filter listening lessons">
+        <button class="filter" data-listen-filter="All">All</button>
+        <button class="filter" data-listen-filter="Not complete">Not complete</button>
+        <button class="filter" data-listen-filter="Complete">Complete</button>
+      </div>
+      <p class="subtle" id="listeningCount" role="status"></p>
+      <div id="listeningLessons"></div>
+      <div class="flex-row mt-12">
+        <button class="btn outline" id="btnListeningBack">Back to Today</button>
+        <button class="btn outline" id="btnListeningSettings">Voice settings</button>
+      </div>
     </section>
 
     <!-- ============ ROADMAP ============ -->
@@ -83,6 +110,7 @@
     <!-- ============ DRILL ============ -->
     <section id="view-drill" class="view">
       <h2><span class="kicker">Drill</span> Fix Weak Spots</h2>
+      <button class="btn outline mt-8" id="btnDrillListening">Open listening practice</button>
       <input type="search" class="search-box" id="drillSearch" aria-label="Search phrases, mistakes and journal" placeholder="Search phrases, mistakes or journal&hellip;">
       <h3 class="h3-gap">Retry Mistakes Queue</h3>
       <div id="mistakesList" class="card-list"></div>
@@ -231,6 +259,8 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="/quiz.js"></script>
+<script src="/listening.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

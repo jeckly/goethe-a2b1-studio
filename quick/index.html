@@ -9,6 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <link rel="icon" sizes="192x192" href="../icons/icon-192.png">
 <link rel="stylesheet" href="quick.css">
+<link rel="stylesheet" href="/listening.css">
 </head>
 <body>
 <header class="app-header">
@@ -69,11 +70,15 @@
   <div class="footer-links">
     <a href="/" class="footer-link">Full Studio (/)</a>
     <span class="sep">&middot;</span>
+    <a href="/?view=listening" class="footer-link">Listening practice</a>
+    <span class="sep">&middot;</span>
     <a href="/bridge/" class="footer-link">Bridge Clinic (/bridge/)</a>
   </div>
   <p class="subtle" id="offlineNote">Shared progress with Full Studio via localStorage. Works offline after first visit (service worker pre-caches shell).</p>
 </footer>
 
+<script src="/quiz.js"></script>
+<script src="/listening.js"></script>
 <script src="quick.js"></script>
 </body>
 </html>

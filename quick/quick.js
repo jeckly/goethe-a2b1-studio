@@ -33,6 +33,7 @@ let state = {
   bridgeCards: [],
   bridgeIdx: 0,
 };
+let quickPlayer = null;
 
 /* ---------------- helpers ---------------- */
 const $ = (sel) => document.querySelector(sel);
@@ -150,17 +151,16 @@ function renderStep1() {
         html += `<label class="opt-row"><input type="radio" name="q0" value="${j}" class="radio-accent"><span>${esc(opt)}</span></label>`;
       });
       html += `</div></div>`;
-      state.dayPayload._quickCorrect = q.answer;
+      state.dayPayload._quickCorrect = GoetheQuiz.answerIndex(q);
       state.dayPayload._quickExplanation = q.explanation;
+      state.dayPayload._quickOptions = q.options;
     }
   } else if (mod === "horen" || mod === "hören") {
-    const transcript = sol.transcript || [];
-    if (transcript.length) {
-      const t = transcript[0];
-      html += `<div class="exam-text"><b>${esc(t.speaker)}:</b> ${esc(t.text.slice(0, 200))}</div>`;
-    } else {
-      html += `<div class="exam-text">No transcript available.</div>`;
-    }
+    html += `<p class="subtle">Listen for the main idea, then answer the first question.</p>
+      <div id="quickListeningPlayer"></div>
+      <div class="mt-8"><button class="btn outline small" id="quickTranscriptButton"
+        aria-expanded="false" aria-controls="quickTranscript">Show transcript</button>
+        <div id="quickTranscript" class="listen-transcript hidden" lang="de"></div></div>`;
     if (it.questions?.length) {
       const q = it.questions[0];
       html += `<div class="options mt-8"><div class="option"><span class="label">${esc(q.q)}</span>`;
@@ -168,12 +168,9 @@ function renderStep1() {
         html += `<label class="opt-row"><input type="radio" name="q0" value="${j}" class="radio-accent"><span>${esc(opt)}</span></label>`;
       });
       html += `</div></div>`;
-      state.dayPayload._quickCorrect = q.answer;
+      state.dayPayload._quickCorrect = GoetheQuiz.answerIndex(q);
       state.dayPayload._quickExplanation = q.explanation;
-    }
-    // TTS play button for first line
-    if (transcript.length && "speechSynthesis" in window) {
-      html += `<div class="mt-8"><button class="btn outline small" id="btnPlayQuick">&#9654; Play first line</button></div>`;
+      state.dayPayload._quickOptions = q.options;
     }
   } else if (mod === "schreiben") {
     html += `<div><b>Task:</b> ${esc(it.task || "")}</div>`;
@@ -194,26 +191,33 @@ function renderStep1() {
   }
   $("#quickItem").innerHTML = html;
 
-  // TTS handler for Hörer
-  const btnPlay = $("#btnPlayQuick");
-  if (btnPlay) {
+  if (quickPlayer) { quickPlayer.dispose(); quickPlayer = null; }
+  const playerHost = $("#quickListeningPlayer");
+  if (playerHost) {
     const transcript = sol.transcript || [];
-    btnPlay.onclick = () => {
-      if (transcript.length) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(transcript[0].text);
-        u.lang = "de-DE";
-        u.rate = state.user.voiceRate || 1.0;
-        const v = window.speechSynthesis.getVoices().find((x) => x.lang === "de-DE");
-        if (v) u.voice = v;
-        window.speechSynthesis.speak(u);
-      }
+    quickPlayer = GoetheListening.mount(playerHost, {
+      lines: transcript, rate: state.user.voiceRate || 1, voiceUri: state.user.voiceUri,
+      distinctVoices: state.user.listenDistinctVoices,
+      onRate: (rate) => { state.user.voiceRate = rate; saveUser(); },
+      onDistinct: (value) => { state.user.listenDistinctVoices = value; saveUser(); }
+    });
+    $("#quickTranscriptButton").onclick = () => {
+      const panel = $("#quickTranscript");
+      const shown = !panel.classList.toggle("hidden");
+      if (shown) panel.innerHTML = transcript.map(t =>
+        `<p><b>${esc(t.speaker || "")}:</b> ${esc(t.text)}</p>`).join("");
+      $("#quickTranscriptButton").setAttribute("aria-expanded", String(shown));
+      $("#quickTranscriptButton").textContent = shown ? "Hide transcript" : "Show transcript";
     };
   }
 
   // Reveal setup
   const wrap = $("#quickRevealWrap");
   wrap.classList.toggle("hidden", state.dayPayload._quickCorrect === undefined);
+  $("#quickItem").onchange = () => {
+    $("#quickAnswer").classList.remove("show");
+    $("#quickAnswer").innerHTML = "";
+  };
 }
 
 function showAnswer() {
@@ -225,6 +229,7 @@ function showAnswer() {
   const ok = chosen === correct;
   const ans = $("#quickAnswer");
   ans.innerHTML = `<div class="${ok ? "ok" : "wrong"}">${ok ? "&#10004; Correct" : "&#10007; Wrong"}</div>
+    <div class="ans-expl"><b>Correct answer:</b> ${esc((state.dayPayload._quickOptions || [])[correct] || "")}</div>
     <div class="ans-expl">${esc(expl || "")}</div>`;
   ans.classList.add("show");
 }
@@ -293,11 +298,12 @@ async function init() {
     state.weekData = await loadWeek(weekNum);
     state.dayPayload = state.weekData.days.find((d) => d.day_id === state.dayId) || null;
 
-    const bridges = await loadBridges();
-    state.bridgeCards = bridges.cards || [];
-
     renderHeader();
     renderStep1();
+    try {
+      const bridges = await loadBridges();
+      state.bridgeCards = bridges.cards || [];
+    } catch (err) { state.bridgeCards = []; }
     renderBridge();
     const area = $("#quickSentArea");
     const status = $("#quickSaveStatus");

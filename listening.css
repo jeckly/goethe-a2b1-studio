@@ -1,0 +1,21 @@
+.listen-controls { display: grid; gap: 10px; }
+.listen-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.listen-buttons .btn { white-space: normal; }
+.listen-controls .btn:disabled { opacity: .55; cursor: default; }
+.listen-position { font-weight: 700; }
+.listen-step { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.listen-step[hidden] { display: none; }
+.listen-step input { accent-color: var(--primary); width: 18px; height: 18px; }
+.listen-notice:empty { display: none; }
+.listen-notice { overflow-wrap: anywhere; }
+.listen-guide { margin: 8px 0 12px; line-height: 1.55; }
+.listen-guide li { margin: 3px 0; }
+.listen-question { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.listen-question legend { padding: 0 4px; font-weight: 700; }
+.listen-transcript { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dictation-target { line-height: 2; overflow-wrap: anywhere; }
+.dictation-target span { padding: 2px 3px; border-radius: 4px; }
+.word-match { background: var(--primary-soft); }
+.word-missing { text-decoration: underline; text-decoration-style: dotted; background: var(--accent-soft); }
+.listen-buttons .active { border-color: var(--primary); color: var(--primary); }
+.listen-controls .btn:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }

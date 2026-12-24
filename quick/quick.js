@@ -26,7 +26,7 @@ const CONFIG = {
 
 /* ---------------- state ---------------- */
 let state = {
-  user: ls.get(STORAGE_KEY) || { done: {}, mistakes: [], journal: [], errorTags: {}, theme: "dark", voiceRate: 1.0, fontSize: 1.0, lastDay: null, lastBackupTs: null, zertivaUrl: "https://zertiva-b1.vercel.app" },
+  user: ls.get(STORAGE_KEY) || { done: {}, mistakes: [], journal: [], errorTags: {}, theme: "light", voiceRate: 1.0, fontSize: 1.0, lastDay: null, lastBackupTs: null },
   dayId: null,
   dayPayload: null,
   weekData: null,
@@ -75,25 +75,15 @@ function showErrorCard(url, err) {
     <div class="err-title">Gagal memuat data</div>
     <div class="err-meta">URL: <code class="err-code">${esc(url)}</code></div>
     <div class="err-meta err-break">${esc(msg)}</div>
-    <button class="btn primary small err-action" id="btnClearCacheReload">Clear offline cache &amp; reload</button>
+    <button class="btn primary small err-action" id="btnClearCacheReload">Retry loading</button>
+    <p class="err-meta">Your saved progress will stay on this device.</p>
   `;
-  $("#btnClearCacheReload").onclick = async () => {
-    if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) await reg.unregister();
-    }
-    if ("caches" in window) {
-      const keys = await caches.keys();
-      for (const k of keys) await caches.delete(k);
-    }
-    localStorage.removeItem("goethe_study_user");
-    location.reload();
-  };
+  $("#btnClearCacheReload").onclick = () => location.reload();
 }
 
 /* ---------------- theme sync ---------------- */
 function applyTheme() {
-  const t = state.user.theme || "dark";
+  const t = state.user.theme || "light";
   document.documentElement.setAttribute("data-theme", t);
 }
 $("#btnTheme").onclick = () => {
@@ -105,7 +95,7 @@ $("#btnTheme").onclick = () => {
 
 /* ---------------- date -> dayId ---------------- */
 function computeDayId(totalDays) {
-  const start = new Date(CONFIG.startDate);
+  const start = new Date(2026, 11, 21);
   start.setHours(0, 0, 0, 0);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -163,7 +153,7 @@ function renderStep1() {
       state.dayPayload._quickCorrect = q.answer;
       state.dayPayload._quickExplanation = q.explanation;
     }
-  } else if (mod === "horen") {
+  } else if (mod === "horen" || mod === "hören") {
     const transcript = sol.transcript || [];
     if (transcript.length) {
       const t = transcript[0];
@@ -230,6 +220,7 @@ function showAnswer() {
   const correct = state.dayPayload._quickCorrect;
   const expl = state.dayPayload._quickExplanation;
   const sel = document.querySelector('input[name="q0"]:checked');
+  if (!sel) { toast("Choose an answer first."); return; }
   const chosen = sel ? parseInt(sel.value, 10) : -1;
   const ok = chosen === correct;
   const ans = $("#quickAnswer");
@@ -241,6 +232,7 @@ function showAnswer() {
 function renderBridge() {
   if (!state.bridgeCards.length) { $("#quickBridge").innerHTML = '<div class="subtle">No bridge cards loaded.</div>'; return; }
   const c = state.bridgeCards[state.bridgeIdx % state.bridgeCards.length];
+  $("#quickSentPrompt").textContent = "Write a sentence using: " + c.de;
   $("#quickBridge").innerHTML = `<div class="de">${esc(c.de)}</div><div class="en">&rarr; ${esc(c.en)}</div>${c.note ? `<span class="note">${esc(c.note)}</span>` : ""}`;
 }
 $("#btnAnother").onclick = () => {
@@ -249,12 +241,27 @@ $("#btnAnother").onclick = () => {
 };
 
 function saveUser() {
-  ls.set(STORAGE_KEY, state.user);
+  return ls.set(STORAGE_KEY, state.user);
 }
+function saveQuickSentence() {
+  const text = $("#quickSentArea").value.trim();
+  if (!text) { toast("Write a sentence first."); return false; }
+  if (!state.user.journal) state.user.journal = [];
+  if (!state.user.journal.some((e) => e.day === state.dayId && e.text === text)) {
+    state.user.journal.push({ day: state.dayId || "Quick", text });
+  }
+  const saved = saveUser();
+  $("#quickSaveStatus").textContent = saved ? "Saved to your journal." : "Available for this session only.";
+  return true;
+}
+$("#btnSaveSentence").onclick = saveQuickSentence;
 
 /* ---------------- mark win done ---------------- */
 $("#btnWinDone").onclick = () => {
   if (!state.dayId) return;
+  if (!state.user.done) state.user.done = {};
+  if (state.user.done[state.dayId]) { toast("This day is already complete."); return; }
+  if ($("#quickSentArea").value.trim()) saveQuickSentence();
   state.user.done[state.dayId] = { mode: "lazy", ts: new Date().toISOString() };
   state.user.lastDay = state.dayId;
   saveUser();
@@ -268,7 +275,17 @@ async function init() {
   applyTheme();
   try {
     const idx = await loadDaysIndex();
-    state.dayId = computeDayId(idx.length);
+    const scheduled = computeDayId(idx.length);
+    state.dayId = scheduled;
+    const done = state.user.done || {};
+    if (done[scheduled]) {
+      const pos = idx.findIndex((day) => day.day_id === scheduled);
+      const next = [...idx.slice(pos + 1), ...idx.slice(0, pos + 1)].find((day) => !done[day.day_id]);
+      if (next) state.dayId = next.day_id;
+    }
+    $("#quickScheduleHint").textContent = state.dayId !== scheduled
+      ? scheduled + " is complete. Suggested next session: " + state.dayId + "."
+      : done[scheduled] ? "Plan complete. Review your work in Full Studio." : "A short practice session for today.";
     const dayMeta = idx.find((d) => d.day_id === state.dayId);
     if (!dayMeta) { toast("Day not found"); return; }
 
@@ -282,14 +299,29 @@ async function init() {
     renderHeader();
     renderStep1();
     renderBridge();
+    const area = $("#quickSentArea");
+    const status = $("#quickSaveStatus");
+    area.value = (state.user.quickDrafts || {})[state.dayId] || "";
+    if (area.value) status.textContent = "Saved sentence restored.";
+    area.oninput = () => {
+      if (!state.user.quickDrafts) state.user.quickDrafts = {};
+      state.user.quickDrafts[state.dayId] = area.value;
+      status.textContent = saveUser() ? "Sentence saved on this device." : "Sentence is available for this session only.";
+    };
+    if (state.user.done && state.user.done[state.dayId]) {
+      $("#btnWinDone").disabled = true;
+      $("#btnWinDone").textContent = "Already complete";
+    }
 
     // Keypad for sentence box
     $$("#quickSentArea + .keypad .btn[data-char]").forEach((b) => {
       b.onclick = () => {
         const area = $("#quickSentArea");
         const pos = area.selectionStart;
-        area.value = area.value.slice(0, pos) + b.getAttribute("data-char") + area.value.slice(pos);
+        area.value = area.value.slice(0, pos) + b.getAttribute("data-char") + area.value.slice(area.selectionEnd);
         area.selectionStart = area.selectionEnd = pos + 1;
+        area.focus();
+        area.dispatchEvent(new Event("input", { bubbles: true }));
       };
     });
   } catch (err) {
@@ -297,4 +329,8 @@ async function init() {
   }
 }
 
+window.addEventListener("storage", (event) => {
+  if (event.key !== STORAGE_KEY || !event.newValue) return;
+  try { state.user = JSON.parse(event.newValue); applyTheme(); } catch (err) {}
+});
 init();

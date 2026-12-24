@@ -21,7 +21,7 @@ const ls = {
 
 /* ---------------- state ---------------- */
 let state = {
-  user: ls.get(STORAGE_KEY) || { done: {}, mistakes: [], journal: [], errorTags: {}, theme: "dark", voiceRate: 1.0, fontSize: 1.0, lastDay: null, lastBackupTs: null, zertivaUrl: "https://zertiva-b1.vercel.app", clinicDone: [], clinicWrong: [] },
+  user: ls.get(STORAGE_KEY) || { done: {}, mistakes: [], journal: [], errorTags: {}, theme: "light", voiceRate: 1.0, fontSize: 1.0, lastDay: null, lastBackupTs: null, clinicDone: [], clinicWrong: [] },
   bridges: [],
   clinic: [],
   clinicMode: "all",
@@ -42,7 +42,7 @@ const toast = (msg, ms = 2000) => {
 
 /* ---------------- theme sync ---------------- */
 function applyTheme() {
-  document.documentElement.setAttribute("data-theme", state.user.theme || "dark");
+  document.documentElement.setAttribute("data-theme", state.user.theme || "light");
 }
 $("#btnTheme").onclick = () => {
   const n = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
@@ -84,20 +84,10 @@ function showErrorCard(url, err) {
     <div class="err-title">Gagal memuat data</div>
     <div class="err-meta">URL: <code class="err-code">${esc(url)}</code></div>
     <div class="err-meta err-break">${esc(msg)}</div>
-    <button class="btn primary small err-action" id="btnClearCacheReload">Clear offline cache &amp; reload</button>
+    <button class="btn primary small err-action" id="btnClearCacheReload">Retry loading</button>
+    <p class="err-meta">Your saved progress will stay on this device.</p>
   `;
-  $("#btnClearCacheReload").onclick = async () => {
-    if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) await reg.unregister();
-    }
-    if ("caches" in window) {
-      const keys = await caches.keys();
-      for (const k of keys) await caches.delete(k);
-    }
-    localStorage.removeItem("goethe_study_user");
-    location.reload();
-  };
+  $("#btnClearCacheReload").onclick = () => location.reload();
 }
 
 /* ---------------- tabs ---------------- */
@@ -137,21 +127,77 @@ function renderLibrary() {
     const hay = (c.de + " " + c.en + " " + (c.note || "") + " " + (c.topic || "")).toLowerCase();
     return hay.includes(q);
   });
+  $("#libraryCount").textContent = Math.min(libraryLimit, filtered.length) + " of " + filtered.length + " phrases";
 
   const empty = $("#bridgeEmpty");
-  if (filtered.length === 0) { list.innerHTML = ""; empty.classList.add("hidden"); return; }
-  empty.classList.remove("hidden");
-  filtered.forEach((c) => {
+  if (filtered.length === 0) { list.innerHTML = ""; empty.classList.remove("hidden"); return; }
+  empty.classList.add("hidden");
+  filtered.slice(0, libraryLimit).forEach((c) => {
     const el = document.createElement("div");
     el.className = "bridge-card";
-    const tags = (c.topic ? `<div class="tags"><span class="tag">${esc(c.level)}</span><span class="tag">${esc(c.topic)}</span></div>` : "");
-    el.innerHTML = `${tags}<div class="de">${esc(c.de)}</div><div class="en">&rarr; ${esc(c.en)}</div>${c.note ? `<span class="note">${esc(c.note)}</span>` : ""}`;
+    const tags = (c.topic ? `<span class="tags"><span class="tag">${esc(c.level)}</span><span class="tag">${esc(c.topic)}</span></span>` : "");
+    el.innerHTML = `<details class="phrase-details">
+      <summary>${tags}<span class="de">${esc(c.de)}</span><span class="en">&rarr; ${esc(c.en)}</span></summary>
+      ${c.note ? `<p class="note">${esc(c.note)}</p>` : ""}
+      <label class="phrase-label">Your German sentence
+        <textarea class="phrase-input" placeholder="Write a sentence…"></textarea>
+      </label>
+      <div class="phrase-actions">
+        <button class="btn outline small phrase-speak">Play phrase</button>
+        <button class="btn primary small phrase-save">Save practice</button>
+      </div>
+      <p class="phrase-status subtle" role="status"></p>
+    </details>`;
+    const area = el.querySelector(".phrase-input");
+    const status = el.querySelector(".phrase-status");
+    area.value = (state.user.bridgeDrafts || {})[c.de] || "";
+    area.oninput = () => {
+      if (!state.user.bridgeDrafts) state.user.bridgeDrafts = {};
+      state.user.bridgeDrafts[c.de] = area.value;
+      status.textContent = saveUser() ? "Draft saved." : "Draft is available for this session only.";
+    };
+    el.querySelector(".phrase-save").onclick = () => {
+      const text = area.value.trim();
+      if (!text) { status.textContent = "Write a sentence first."; return; }
+      if (!state.user.journal) state.user.journal = [];
+      if (!state.user.journal.some((entry) => entry.day === "Drill" && entry.text === text)) {
+        state.user.journal.push({ day: "Drill", text });
+      }
+      if (!state.user.practiced) state.user.practiced = [];
+      if (!state.user.practiced.includes(c.de)) state.user.practiced.push(c.de);
+      if (state.user.bridgeDrafts) delete state.user.bridgeDrafts[c.de];
+      area.value = "";
+      saveUser();
+      status.textContent = "Saved to your journal.";
+    };
+    el.querySelector(".phrase-speak").onclick = () => {
+      if (!("speechSynthesis" in window)) { status.textContent = "Speech synthesis unavailable."; return; }
+      try {
+        window.speechSynthesis.cancel();
+        const speech = new SpeechSynthesisUtterance(c.de);
+        speech.lang = "de-DE"; speech.rate = state.user.voiceRate || 1;
+        const voices = window.speechSynthesis.getVoices();
+        const voice = voices.find((v) => (v.voiceURI || v.name) === state.user.voiceUri)
+          || voices.find((v) => v.lang === "de-DE");
+        if (voice) speech.voice = voice;
+        window.speechSynthesis.speak(speech);
+      } catch (err) { status.textContent = "Audio unavailable."; }
+    };
     list.appendChild(el);
   });
+  if (filtered.length > libraryLimit) {
+    const more = document.createElement("button");
+    more.className = "btn outline";
+    more.textContent = `Show more (${Math.min(libraryLimit, filtered.length)} of ${filtered.length})`;
+    more.onclick = () => { libraryLimit += 24; renderLibrary(); };
+    list.appendChild(more);
+  }
 }
-$("#filterLevel").onchange = renderLibrary;
-$("#filterTopic").onchange = renderLibrary;
-$("#searchBridge").oninput = renderLibrary;
+let libraryLimit = 24;
+const resetLibrary = () => { libraryLimit = 24; renderLibrary(); };
+$("#filterLevel").onchange = resetLibrary;
+$("#filterTopic").onchange = resetLibrary;
+$("#searchBridge").oninput = resetLibrary;
 
 /* ---------------- Tab 2: Error Clinic ---------------- */
 function clinicDoneSet() {
@@ -259,7 +305,8 @@ function renderClinic() {
   $("#btnCheckClinic").onclick = () => checkClinic();
   $("#btnNextMistake").onclick = () => {
     if (state.clinicAnswered) {
-      state.clinicIdx++;
+      if (!state.clinicRemoved) state.clinicIdx++;
+      else state.clinicIdx = Math.min(state.clinicIdx, Math.max(0, clinicQueue().length - 1));
       state.clinicAnswered = false;
       renderClinic();
       return;
@@ -294,6 +341,7 @@ function checkClinic() {
   }
   persistClinic(done, wrong);
   state.clinicAnswered = true;
+  state.clinicRemoved = ok;
 
   const rows = state.clinicOptions.map((text) => {
     const isCorrect = text.trim() === item.correct.trim();
@@ -314,7 +362,7 @@ function checkClinic() {
 }
 
 function saveUser() {
-  ls.set(STORAGE_KEY, state.user);
+  return ls.set(STORAGE_KEY, state.user);
 }
 
 /* ---------------- init ---------------- */
@@ -332,4 +380,12 @@ async function init() {
         showErrorCard("/data/", err);
     }
 }
+window.addEventListener("storage", (event) => {
+  if (event.key !== STORAGE_KEY || !event.newValue) return;
+  try {
+    state.user = JSON.parse(event.newValue);
+    applyTheme();
+    if (state.tab === "library") renderLibrary();
+  } catch (err) {}
+});
 init();

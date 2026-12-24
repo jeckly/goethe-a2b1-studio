@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -15,26 +15,27 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+<a class="skip-link" href="#mainContent">Skip to study content</a>
 <header class="app-header">
-  <div class="brand"><div class="dot"></div>Goethe Study</div>
+  <div class="brand"><div class="dot"></div>Goethe Study <span class="brand-level">A2 → B1</span></div>
   <div class="header-right">
-    <button class="icon-btn" id="btnTheme" title="Toggle dark/light"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></button>
-    <button class="icon-btn" id="btnInstall" title="Install app"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+    <button class="icon-btn" id="btnTheme" aria-label="Toggle color theme" title="Toggle dark/light"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></button>
+    <button class="icon-btn" id="btnInstall" aria-label="Install app" title="Install app"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
   </div>
 </header>
 
 <div class="app">
   <!-- sidebar (desktop) -->
-  <aside class="sidebar">
+  <nav class="sidebar" aria-label="Main navigation">
     <h2>Menu</h2>
-    <div class="nav-item active" data-view="today"><span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span class="label">Today</span></div>
-    <div class="nav-item" data-view="roadmap"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span><span class="label">Roadmap</span></div>
-    <div class="nav-item" data-view="drill"><span class="icon"><svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><span class="label">Drill</span></div>
-    <div class="nav-item" data-view="progress"><span class="icon"><svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span><span class="label">Progress</span></div>
-    <div class="nav-item" data-view="hub"><span class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="label">Hub</span></div>
-  </aside>
+    <button type="button" class="nav-item active" data-view="today"><span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span class="label">Today</span></button>
+    <button type="button" class="nav-item" data-view="roadmap"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span><span class="label">Roadmap</span></button>
+    <button type="button" class="nav-item" data-view="drill"><span class="icon"><svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><span class="label">Drill</span></button>
+    <button type="button" class="nav-item" data-view="progress"><span class="icon"><svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span><span class="label">Progress</span></button>
+    <button type="button" class="nav-item" data-view="hub"><span class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="label">Hub</span></button>
+  </nav>
 
-  <main class="main">
+  <main class="main" id="mainContent" tabindex="-1">
 
     <!-- ============ TODAY ============ -->
     <section id="view-today" class="view active">
@@ -43,6 +44,7 @@
         <div class="day-badge" id="dayBadge">D&mdash;</div>
         <h2 id="missionTitle">Select a day</h2>
         <div class="module" id="missionModule">Loading&hellip;</div>
+        <p class="mission-hint" id="missionHint"></p>
         <div class="preview hidden" id="missionPreview"></div>
         <div class="progress-bar" id="progressBarWrap"><div class="progress-segs" id="progressFill"></div></div>
         <button class="btn primary btn-block" id="btnOpenToday">Start D01</button>
@@ -60,25 +62,32 @@
         <div class="countdown hidden" id="countdownEl"></div>
       </div>
       <div class="week-strip" id="weekStrip"></div>
-      <div class="bridge-day" id="bridgeOfDay" class="hidden"></div>
+      <div class="bridge-day hidden" id="bridgeOfDay"></div>
       <p class="subtle" id="todaySub">Pick an energy mode to start today&rsquo;s mission.</p>
     </section>
 
     <!-- ============ ROADMAP ============ -->
     <section id="view-roadmap" class="view">
       <h2><span class="kicker">Roadmap</span> <span id="planDaysLabel">70-Day Plan</span></h2>
+      <div class="roadmap-search">
+        <label class="field-label" for="roadmapSearch">Find a lesson</label>
+        <input type="search" class="search-box" id="roadmapSearch" placeholder="Search day, topic or module…">
+      </div>
       <div class="week-pills" id="weekPills"></div>
       <div class="filters" id="roadmapFilters"></div>
+      <div class="filters" id="roadmapStatusFilters" role="group" aria-label="Lesson status"></div>
+      <p class="subtle" id="roadmapResultCount" role="status"></p>
       <div id="roadmapList"></div>
     </section>
 
     <!-- ============ DRILL ============ -->
     <section id="view-drill" class="view">
       <h2><span class="kicker">Drill</span> Fix Weak Spots</h2>
-      <input type="text" class="search-box" id="drillSearch" placeholder="Search bridges or mistakes&hellip;">
+      <input type="search" class="search-box" id="drillSearch" aria-label="Search phrases, mistakes and journal" placeholder="Search phrases, mistakes or journal&hellip;">
       <h3 class="h3-gap">Retry Mistakes Queue</h3>
       <div id="mistakesList" class="card-list"></div>
       <h3 class="h3-gap-lg">German &harr; English Bridge</h3>
+      <p class="subtle" id="bridgeResultsCount" role="status"></p>
       <div id="bridgeList" class="card-list"></div>
       <h3 class="h3-gap-lg">Active Production Journal</h3>
       <div id="journalList" class="journal-list"></div>
@@ -87,6 +96,8 @@
     <!-- ============ PROGRESS ============ -->
     <section id="view-progress" class="view">
       <h2><span class="kicker">Progress</span> Readiness &amp; Errors</h2>
+      <p class="subtle" id="progressSummary" role="status"></p>
+      <div class="card mt-12" id="assessmentSummary"></div>
       <div class="stat-grid" id="progressStats"></div>
       <div class="chart-wrap"><h4>Module Completion</h4><div id="chartModules"></div></div>
       <div class="chart-wrap"><h4>Error Tag Heatmap</h4><div id="chartErrors"></div></div>
@@ -99,8 +110,8 @@
 
       <div class="section">
         <h3>Theme &amp; Audio</h3>
-        <div class="toggles"><label>Dark mode</label><label class="switch" id="themeSwitch" role="switch" aria-checked="false" tabindex="0"></label></div>
-        <label class="font-sm text-muted">German voice (Web Speech)</label>
+        <div class="toggles"><span>Dark mode</span><button class="switch" id="themeSwitch" type="button" role="switch" aria-label="Dark mode" aria-checked="false"></button></div>
+        <label for="voiceSelect" class="font-sm text-muted">German voice (Web Speech)</label>
         <select id="voiceSelect" class="voice-select"></select>
         <div class="flex-row mt-8" id="hubSpeedRow" role="group" aria-label="Text-to-speech speed">
           <button class="btn outline small rate-btn" id="rateMinus" data-rate="0.75">0.75x</button>
@@ -119,7 +130,7 @@
           <button class="btn outline" id="btnExportCsv">Export CSV</button>
           <button class="btn outline" id="btnImportJson">Import JSON</button>
           <input type="file" id="fileImport" accept=".json" class="hidden">
-          <button class="btn outline" id="btnRefreshSw">Offline Cache Refresh</button>
+          <button class="btn outline" id="btnRefreshSw">Check App Updates</button>
           <button class="btn outline" id="btnInstallApp">Install App (PWA)</button>
           <button class="btn outline danger" id="btnReset">Reset All Progress</button>
         </div>
@@ -128,6 +139,13 @@
           <input type="text" id="resetInput" placeholder="RESET">
           <button class="btn danger small" id="btnConfirmReset">Confirm Reset</button>
         </div>
+      </div>
+
+      <div class="section">
+        <h3>Offline study plan</h3>
+        <p class="subtle">Download all weekly lessons for use without a connection. Your progress stays on this device.</p>
+        <button class="btn outline" id="btnDownloadOffline">Download study plan</button>
+        <p class="subtle" id="offlinePlanStatus" role="status" aria-live="polite">Check availability on this device.</p>
       </div>
 
       <div class="section">
@@ -146,7 +164,7 @@
         <div class="connector-paused">
           <p class="subtle">The Zertiva B1 deployment is not available (404). Integration is paused until A2 milestones are complete. No external link is opened.</p>
           <div class="input-row">
-            <input type="text" id="zertivaUrl" value="https://zertiva-b1.vercel.app" readonly aria-label="Paused Zertiva URL">
+            <input type="text" id="zertivaUrl" value="Connection paused" readonly aria-label="B1 connection status">
             <button class="btn outline small" id="btnOpenZertiva" disabled>Open Zertiva (paused)</button>
           </div>
           <button class="btn outline" id="btnDownloadPack">Download zertiva_b1_pack.json</button>
@@ -163,12 +181,32 @@
         <h2 id="runnerTitle">Day</h2>
       </div>
       <div class="runner-meta" id="runnerMeta"></div>
+      <p class="runner-instructions" id="runnerInstructions"></p>
+      <div class="session-mode card">
+        <div class="session-mode-options" role="group" aria-label="Session length">
+          <button class="btn outline small" data-session-mode="lazy">5 min</button>
+          <button class="btn outline small" data-session-mode="standard">Standard</button>
+          <button class="btn outline small" data-session-mode="weekend">Weekend</button>
+        </div>
+        <p class="subtle" id="sessionModeHint" role="status"></p>
+      </div>
       <div id="runnerBody"></div>
+      <details class="card mt-12 hidden" id="weekendPanel">
+        <summary>Weekend practice</summary>
+        <ul class="weekend-list" id="weekendTasks"></ul>
+      </details>
+      <details class="card mt-12 hidden" id="productionPanel">
+        <summary>Active production practice</summary>
+        <p id="productionPrompt" class="subtle mt-8"></p>
+        <label class="field-label" for="productionNotes">Your German sentences</label>
+        <textarea id="productionNotes" class="write-area" data-draft-field="production" placeholder="Write your sentences…"></textarea>
+      </details>
+      <p class="subtle draft-status" id="runnerSaveStatus" role="status" aria-live="polite"></p>
       <div class="card mt-14 hidden" id="runnerTheory">
         <h3>30-Minute A2 Learning Theory</h3>
         <div id="runnerTheoryBody"></div>
       </div>
-      <div class="card mt-12">
+      <div class="card mt-12" id="runnerActions">
         <h3>Tag Day</h3>
         <div class="flex-row">
           <button class="btn outline" id="btnMarkLazy">&#9881; Mark Lazy 5m Done</button>
@@ -181,12 +219,12 @@
 
   </main>
 
-  <nav class="bottom-nav">
-    <div class="nav-item active" data-view="today"><span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span class="label">Today</span></div>
-    <div class="nav-item" data-view="roadmap"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span><span class="label">Roadmap</span></div>
-    <div class="nav-item" data-view="drill"><span class="icon"><svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><span class="label">Drill</span></div>
-    <div class="nav-item" data-view="progress"><span class="icon"><svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span><span class="label">Progress</span></div>
-    <div class="nav-item" data-view="hub"><span class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="label">Hub</span></div>
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <button type="button" class="nav-item active" data-view="today"><span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span class="label">Today</span></button>
+    <button type="button" class="nav-item" data-view="roadmap"><span class="icon"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span><span class="label">Roadmap</span></button>
+    <button type="button" class="nav-item" data-view="drill"><span class="icon"><svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><span class="label">Drill</span></button>
+    <button type="button" class="nav-item" data-view="progress"><span class="icon"><svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span><span class="label">Progress</span></button>
+    <button type="button" class="nav-item" data-view="hub"><span class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="label">Hub</span></button>
   </nav>
 
 </div>

@@ -6,7 +6,7 @@
 
 /* ---------------- config ---------------- */
 const CONFIG = {
-  zertivaDefault: "https://zertiva-b1.vercel.app",
+  zertivaDefault: "",
   b1Start: "2027-01-11",
   totalDays: null, // set dynamically from days_index.json.length
   lazyPassPerWeek: 1,
@@ -26,6 +26,7 @@ let state = {
     voiceRate: 1.0,
     fontSize: 1.0,
     practiced: [],
+    drafts: {},
     lastDay: null,
     lastBackupTs: null,
     zertivaUrl: CONFIG.zertivaDefault,
@@ -51,14 +52,59 @@ const toast = (msg, ms = 2200) => {
   el.classList.add("show");
   setTimeout(() => el.classList.remove("show"), ms);
 };
+async function copyText(text, host = $("#runnerBody")) {
+  try {
+    if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+    await navigator.clipboard.writeText(text);
+    toast("Copied.");
+  } catch (err) {
+    let field = host.querySelector(".copy-fallback");
+    if (!field) {
+      const label = document.createElement("label");
+      label.className = "field-label";
+      label.textContent = "Select and copy this text";
+      field = document.createElement("textarea");
+      field.className = "write-area copy-fallback";
+      field.readOnly = true;
+      label.appendChild(field);
+      host.appendChild(label);
+    }
+    field.value = text;
+    field.focus();
+    field.select();
+    toast("Copy is unavailable. Select the text to copy it.");
+  }
+}
+let runnerReturnView = "today";
+let openRequest = 0;
+let stopRunnerActivity = () => {};
 const showView = (id) => {
+  const previous = $(".view.active")?.id;
+  if (previous === "view-runner" && id !== "runner") {
+    stopRunnerActivity();
+    stopRunnerActivity = () => {};
+  }
+  if (previous !== `view-${id}`) openRequest++;
   $$(".view").forEach((v) => {
     const target = v.id === `view-${id}`;
     v.classList.toggle("hidden", !target);
     v.classList.toggle("active", target);
   });
-  $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === id));
+  $$(".nav-item").forEach((n) => {
+    const active = n.dataset.view === id;
+    n.classList.toggle("active", active);
+    if (active) n.setAttribute("aria-current", "page");
+    else n.removeAttribute("aria-current");
+  });
   window.scrollTo(0, 0);
+  if (id === "roadmap" && state.daysIndex.length) renderRoadmap();
+  if (previous !== `view-${id}`) {
+    const heading = $(`#view-${id} h2`);
+    if (heading) {
+      heading.setAttribute("tabindex", "-1");
+      heading.focus({ preventScroll: true });
+    }
+  }
 };
 
 /* ---------------- data load ---------------- */
@@ -136,20 +182,10 @@ function renderErrorFallback(url, err) {
     <div class="err-title">Gagal memuat data</div>
     <div class="err-meta">URL: <code class="err-code">${esc(url)}</code></div>
     <div class="err-meta err-break">${esc(msg)}</div>
-    <button class="btn primary small err-action" id="btnClearCacheReload">Clear offline cache &amp; reload</button>
+    <button class="btn primary small err-action" id="btnClearCacheReload">Retry loading</button>
+    <p class="err-meta">Your saved progress will stay on this device.</p>
   `;
-  $("#btnClearCacheReload").onclick = async () => {
-    if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) await reg.unregister();
-    }
-    if ("caches" in window) {
-      const keys = await caches.keys();
-      for (const k of keys) await caches.delete(k);
-    }
-    localStorage.removeItem("goethe_study_user");
-    location.reload();
-  };
+  $("#btnClearCacheReload").onclick = () => location.reload();
 }
 
 /* ---------------- Today view ---------------- */
@@ -180,7 +216,22 @@ function renderToday() {
   } else {
     dayId = lastDay ? lastDay.day_id : "D01";
   }
+  const scheduledId = dayId;
+  const scheduledIndex = state.daysIndex.findIndex((d) => d.day_id === scheduledId);
+  const done = state.user.done || {};
+  if (done[dayId]) {
+    const ordered = [...state.daysIndex.slice(scheduledIndex + 1), ...state.daysIndex.slice(0, scheduledIndex + 1)];
+    const next = ordered.find((d) => !done[d.day_id]);
+    if (next) dayId = next.day_id;
+  }
   const day = state.daysIndex.find((d) => d.day_id === dayId);
+  const hint = $("#missionHint");
+  if (hint) {
+    hint.textContent = dayId !== scheduledId
+      ? `Scheduled ${scheduledId} is complete. Continue with ${dayId}.`
+      : day && done[dayId] ? "Plan complete. Review any day in Roadmap."
+      : "Your suggested session. You can choose any day in Roadmap.";
+  }
   const badge = $("#dayBadge");
   const title = $("#missionTitle");
   const module = $("#missionModule");
@@ -208,6 +259,7 @@ function renderToday() {
   const b1Date = new Date(b1);
   const d = Math.round((b1 - today) / 86400000);
   $("#countdownEl").textContent = d > 0 ? `${d} days to B1 start (11 Jan 2027)` : "B1 phase active";
+  $("#countdownEl").classList.remove("hidden");
   // progress bar
   const fill = $("#progressFill");
   if (fill) {
@@ -221,10 +273,11 @@ function renderToday() {
     // show current week days (D01-D07 style)
     const today = new Date(); today.setHours(0,0,0,0);
     const start = new Date(2026,11,21);
-    const curW = Math.ceil(((today - start)/86400000 + 1) / 7) || 1;
+    const curW = day?.week_num || Math.max(1, Math.ceil(((today - start)/86400000 + 1) / 7));
     const wd = state.daysIndex.filter((d) => d.week_num === curW);
     wd.forEach((d) => {
-      const dot = document.createElement("div");
+      const dot = document.createElement("button");
+      dot.type = "button";
       const num = d.day_number != null ? d.day_number : String(Number(d.day_id.slice(1))).padStart(2, "0");
       dot.className = "week-dot" + (state.user.done[d.day_id] ? " done" : "") + (d.day_id === dayId ? " active" : "");
       dot.textContent = num;
@@ -249,8 +302,10 @@ function renderToday() {
   // mission preview from day payload if available
   const preview = $("#missionPreview");
   if (preview && day) {
+    preview.classList.add("hidden");
     // load week to get german text
     loadWeek(day.week_num || 1).then((bundle) => {
+      if ($("#dayBadge").textContent !== day.day_id) return;
       const dp = bundle ? bundle.days.find((x) => x.day_id === day.day_id) : null;
       if (dp) {
         const it = (dp.items || [])[0] || {};
@@ -269,15 +324,19 @@ function renderToday() {
   const actions = $("#resumeActions");
   if (actions) actions.innerHTML = "";
   if (openBtn) {
+    openBtn.disabled = false;
     if (day && state.user.done[day.day_id]) {
       openBtn.textContent = `\u2713 ${day.day_id} done`;
-      openBtn.disabled = true;
+      openBtn.textContent = "Review Roadmap";
     } else if (day && state.user.lastDay === day.day_id) {
       openBtn.textContent = `\u25b6 Resume ${day.day_id}`;
     } else {
       openBtn.textContent = day ? `\u25b6 Start ${day.day_id}` : "\u25b6 Start";
     }
-    openBtn.onclick = () => { if (day) openDay(day.day_id); };
+    openBtn.onclick = () => {
+      if (day && done[day.day_id]) showView("roadmap");
+      else if (day) openDay(day.day_id);
+    };
   }
   if (actions && day && !state.user.done[day.day_id] && state.user.lastDay
       && state.user.lastDay !== day.day_id && !state.user.done[state.user.lastDay]) {
@@ -288,143 +347,200 @@ function renderToday() {
     actions.appendChild(r);
   }
   // energy mode buttons open the current day (previously unbound)
-  [["btnStandard"], ["btnLazy"], ["btnWeekend"]].forEach(([id]) => {
+  [["btnStandard", "standard"], ["btnLazy", "lazy"], ["btnWeekend", "weekend"]].forEach(([id, mode]) => {
     const b = $("#" + id);
-    if (b) b.onclick = () => { if (day) openDay(day.day_id); };
+    if (b) b.onclick = () => { if (day) openDay(day.day_id, mode); };
   });
   // highlight done
   $$("#view-today .day-row").forEach(() => {}); // rendered in roadmap
 }
 
 function computeStreak() {
-  // simplified: count consecutive done days ending today
-  const done = state.user.done || {};
-  let streak = 0;
-  let d = new Date();
-  d.setHours(0, 0, 0, 0);
-  const start = new Date(2026, 11, 21);
-  let idx = 0;
-  while (true) {
-    const id = `D${String(idx + 1).padStart(2, "0")}`;
-    if (done[id]) { streak++; idx++; } else break;
-    if (idx >= CONFIG.totalDays) break;
-    const nd = new Date(start);
-    nd.setDate(nd.getDate() + idx);
-    if (nd > d) break;
+  const dateKey = (date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].join("-");
+  const days = new Set(Object.values(state.user.done || {}).map((entry) => {
+    const date = new Date(entry.ts);
+    return Number.isNaN(date.getTime()) ? "" : dateKey(date);
+  }));
+  const cursor = new Date();
+  if (!days.has(dateKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let count = 0;
+  while (days.has(dateKey(cursor))) {
+    count++;
+    cursor.setDate(cursor.getDate() - 1);
   }
-  return streak;
+  return count;
 }
 
 /* ---------------- Roadmap ---------------- */
-async function renderRoadmap() {
+const roadmapSelection = { week: null, level: "All", status: "All", query: "" };
+function lessonStatus(day) {
+  if (state.user.done[day.day_id]) return "Complete";
+  if ((state.user.sessionModes || {})[day.day_id] || (state.user.drafts || {})[day.day_id]) return "In progress";
+  return "To do";
+}
+function renderRoadmap() {
   const pills = $("#weekPills");
-  const filters = $("#roadmapFilters");
+  const levels = $("#roadmapFilters");
+  const statuses = $("#roadmapStatusFilters");
   const list = $("#roadmapList");
-  const planLabel = $("#planDaysLabel");
-  if (planLabel) planLabel.textContent = `${CONFIG.totalDays}-Day Plan`;
-  pills.innerHTML = "";
-  filters.innerHTML = "";
-  list.innerHTML = "";
-  const weeks = [...new Set(state.daysIndex.map((d) => d.week_num))].sort((a, b) => a - b);
-  let activeWeek = weeks[0];
-  // default to current week
-  const today = new Date(); today.setHours(0,0,0,0);
-  const start = new Date(2026,11,21);
-  const curW = Math.ceil(((today - start)/86400000 + 1) / 7);
-  if (weeks.includes(curW)) activeWeek = curW;
-
-  const filterSet = new Set(["All"]);
-  state.daysIndex.forEach((d) => {
-    if (d.level_badge) filterSet.add(d.level_badge);
-    if (d.is_weekend) filterSet.add("Weekends");
-  });
-  let currentFilter = "All";
-  const renderFilter = (f) => {
-    const b = document.createElement("div");
-    b.className = "filter" + (f === currentFilter ? " active" : "");
-    b.textContent = f;
-    b.onclick = () => { currentFilter = f; renderWeek(activeWeek); };
-    filters.appendChild(b);
-  };
-  filterSet.forEach(renderFilter);
-
-  weeks.forEach((w) => {
-    const p = document.createElement("div");
-    p.className = "week-pill" + (w === activeWeek ? " active" : "");
-    p.textContent = `W${w}`;
-    p.onclick = () => { activeWeek = w; $$(".week-pill").forEach(x=>x.classList.remove("active")); p.classList.add("active"); renderWeek(w); };
-    pills.appendChild(p);
-  });
-
-  const renderWeek = (w) => {
-    list.innerHTML = "";
-    const dayIds = state.weekCache ? null : null;
-    // need full payloads for titles/modules -> load week
-    loadWeek(w).then((bundle) => {
-      list.innerHTML = "";
-      bundle.days.forEach((d) => {
-        const row = document.createElement("div");
-        row.className = "day-row";
-        row.dataset.dayId = d.day_id;
-        const done = !!state.user.done[d.day_id];
-        const mode = state.user.done[d.day_id] ? state.user.done[d.day_id].mode : "";
-        row.innerHTML = `
-          <div class="num">${d.day_number != null ? d.day_number : String(Number(d.day_id.slice(1))).padStart(2, "0")}</div>
-          <div class="info">
-            <div class="title">${esc(d.title)}</div>
-            <div class="meta">${d.level_badge} \u00b7 ${d.module} \u00b7 ${d.minutes} min${d.is_weekend ? " \u00b7 weekend" : ""}</div>
-          </div>
-          <div class="${done ? 'done' : 'lazy'}">${done ? (mode === "lazy" ? "Lazy" : "Done") : "\u25cf"}</div>
-          <div class="chev">&#9654;</div>
-        `;
-        row.onclick = () => openDay(d.day_id);
-        list.appendChild(row);
-      });
-      $$(".filter").forEach((f) => {
-        f.classList.toggle("active", f.textContent === currentFilter);
-
-      });
-      // apply filter
-      $$(".day-row").forEach((row) => {
-        const meta = row.querySelector(".meta").textContent;
-        let show = true;
-        if (currentFilter === "Weekends") show = meta.includes("weekend");
-        else if (currentFilter !== "All") show = meta.startsWith(currentFilter);
-        row.classList.toggle("hidden", !show);
-      });
+  const search = $("#roadmapSearch");
+  const days = state.daysIndex;
+  $("#planDaysLabel").textContent = CONFIG.totalDays + "-Day Plan";
+  const weeks = [...new Set(days.map((d) => d.week_num))].sort((a, b) => a - b);
+  if (!weeks.includes(roadmapSelection.week)) {
+    const now = new Date(); now.setHours(0, 0, 0, 0);
+    const start = new Date(2026, 11, 21);
+    const current = Math.ceil(((now - start) / 86400000 + 1) / 7);
+    roadmapSelection.week = weeks.includes(current) ? current : weeks[0];
+  }
+  const levelNames = ["All", ...new Set(days.map((d) => d.level_badge).filter(Boolean))];
+  if (days.some((d) => d.is_weekend)) levelNames.push("Weekends");
+  const statusNames = ["All", "To do", "In progress", "Complete"];
+  const normalize = (text) => String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const syncControls = () => {
+    pills.querySelectorAll("button").forEach((button) => {
+      const active = Number(button.dataset.week) === roadmapSelection.week;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    levels.querySelectorAll("button").forEach((button) => {
+      const active = button.textContent === roadmapSelection.level;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    statuses.querySelectorAll("button").forEach((button) => {
+      const active = button.textContent === roadmapSelection.status;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
     });
   };
-  renderWeek(activeWeek);
+  const renderRows = () => {
+    const query = normalize(roadmapSelection.query.trim());
+    const matching = days.filter((day) => {
+      if (!query && day.week_num !== roadmapSelection.week) return false;
+      if (roadmapSelection.level === "Weekends" && !day.is_weekend) return false;
+      if (!["All", "Weekends"].includes(roadmapSelection.level) && day.level_badge !== roadmapSelection.level) return false;
+      if (roadmapSelection.status !== "All" && lessonStatus(day) !== roadmapSelection.status) return false;
+      return !query || normalize([day.day_id, day.title, day.module, day.teil, day.theme].join(" ")).includes(query);
+    });
+    list.innerHTML = "";
+    $("#roadmapResultCount").textContent = matching.length + " lessons" +
+      (query ? " across all weeks" : " in week " + roadmapSelection.week);
+    if (!matching.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "No lessons match. Change the search or filters.";
+      list.appendChild(empty);
+    }
+    matching.forEach((day) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "day-row";
+      row.dataset.dayId = day.day_id;
+      const status = lessonStatus(day);
+      row.innerHTML = '<span class="num">' + esc(day.day_id) + '</span>' +
+        '<span class="info"><span class="title">' + esc(day.title) + '</span>' +
+        '<span class="meta">Week ' + day.week_num + ' · ' + esc(day.level_badge) +
+        ' · ' + esc(day.module) + ' · ' + day.minutes + ' min</span></span>' +
+        '<span class="' + (status === "Complete" ? "done" : "lazy") + '">' + status + '</span>' +
+        '<span class="chev" aria-hidden="true">&#9654;</span>';
+      row.onclick = () => openDay(day.day_id);
+      list.appendChild(row);
+    });
+    syncControls();
+  };
+  pills.innerHTML = ""; levels.innerHTML = ""; statuses.innerHTML = "";
+  weeks.forEach((week) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "week-pill";
+    button.dataset.week = week; button.textContent = "W" + week;
+    button.onclick = () => {
+      roadmapSelection.week = week;
+      roadmapSelection.query = ""; search.value = "";
+      renderRows();
+    };
+    pills.appendChild(button);
+  });
+  levelNames.forEach((level) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "filter"; button.textContent = level;
+    button.onclick = () => { roadmapSelection.level = level; renderRows(); };
+    levels.appendChild(button);
+  });
+  statusNames.forEach((status) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "filter status-filter"; button.textContent = status;
+    button.onclick = () => { roadmapSelection.status = status; renderRows(); };
+    statuses.appendChild(button);
+  });
+  search.value = roadmapSelection.query;
+  search.oninput = () => { roadmapSelection.query = search.value; renderRows(); };
+  renderRows();
 }
 
 /* ---------------- Drill ---------------- */
+let drillRenderId = 0;
 async function renderDrill() {
-  // mistakes
-  const mList = $("#mistakesList");
-  mList.innerHTML = "";
-  if (!state.user.mistakes || state.user.mistakes.length === 0) {
-    mList.innerHTML = '<div class="empty">No mistakes yet. Ace your exams!</div>';
-  } else {
-    [...state.user.mistakes].reverse().slice(0, 12).forEach((m) => {
+  const renderId = ++drillRenderId;
+  const search = $("#drillSearch");
+  const normalize = (value) => String(value || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const matches = (values) => {
+    const query = normalize(search.value.trim());
+    return !query || normalize(values.join(" ")).includes(query);
+  };
+  function renderMistakes() {
+    const list = $("#mistakesList");
+    list.innerHTML = "";
+    const all = state.user.mistakes || [];
+    const filtered = [...all].reverse().filter((m) => matches([m.day, m.q, m.chosen, m.correct]));
+    if (!filtered.length) {
+      list.innerHTML = '<div class="empty">' + (all.length ? "No matching mistakes." : "No mistakes yet.") + '</div>';
+      return;
+    }
+    const append = (m) => {
       const el = document.createElement("div");
       el.className = "card card-small";
-      el.innerHTML = `<div class="mistake-day">${esc(m.day)}</div>
-        <div class="mistake-q">${esc(m.q)}</div>
-        <div class="mistake-meta">Chose: ${esc(m.chosen)} \u2192 Correct: ${esc(m.correct)}</div>`;
-      el.onclick = () => openDay(m.day);
-      mList.appendChild(el);
-    });
+      el.innerHTML = '<div class="mistake-day">' + esc(m.day) + '</div>' +
+        '<div class="mistake-q">' + esc(m.q) + '</div>' +
+        '<div class="mistake-meta">Chose: ' + esc(m.chosen) + ' → Correct: ' + esc(m.correct) + '</div>';
+      const actions = document.createElement("div");
+      actions.className = "flex-row mt-8";
+      const open = document.createElement("button");
+      open.className = "btn outline small"; open.textContent = "Open day";
+      open.onclick = () => openDay(m.day);
+      const reviewed = document.createElement("button");
+      reviewed.className = "btn outline small"; reviewed.textContent = "Mark reviewed";
+      reviewed.onclick = () => {
+        state.user.mistakes = state.user.mistakes.filter((entry) => entry !== m);
+        saveUser(); renderDrill(); renderProgress(); toast("Review logged.");
+      };
+      actions.append(open, reviewed); el.appendChild(actions); list.appendChild(el);
+    };
+    filtered.slice(0, 20).forEach(append);
+    if (filtered.length > 20) {
+      const more = document.createElement("button");
+      more.className = "btn outline"; more.textContent = "Show remaining mistakes";
+      more.onclick = () => { more.remove(); filtered.slice(20).forEach(append); };
+      list.appendChild(more);
+    }
   }
+  renderMistakes();
   // bridge search
   const bridgeList = $("#bridgeList");
-  const search = $("#drillSearch");
-  let bridgeCards = [];
-  const data = await fetchJson("/data/bridge_library.json");
-  bridgeCards = data.cards;
+  let bridgeCards = [], loadFailed = false;
+  try {
+    const data = await fetchJson("/data/bridge_library.json");
+    bridgeCards = data.cards || [];
+  } catch (err) {
+    loadFailed = true;
+  }
+  if (renderId !== drillRenderId) return;
+  let bridgeLimit = 24;
   const practiced = new Set(state.user.practiced || []);
   const savePracticed = (de) => {
     if (!state.user.practiced) state.user.practiced = [];
     if (!state.user.practiced.includes(de)) state.user.practiced.push(de);
+    practiced.add(de);
     saveUser();
   };
   function renderJournal() {
@@ -434,7 +550,9 @@ async function renderDrill() {
       jList.innerHTML = '<div class="empty">No journal entries yet. Write sentences in the day runner!</div>';
       return;
     }
-    [...state.user.journal].reverse().slice(0, 12).forEach((e) => {
+    const entries = [...state.user.journal].reverse().filter((e) => matches([e.day, e.text]));
+    if (!entries.length) { jList.innerHTML = '<div class="empty">No matching journal entries.</div>'; return; }
+    entries.forEach((e) => {
       const el = document.createElement("div");
       el.className = "journal-entry";
       el.innerHTML = `<div class="day">${esc(e.day)}</div><div class="text">${esc(e.text)}</div>`;
@@ -443,21 +561,24 @@ async function renderDrill() {
   }
   function renderBridges(filter) {
     bridgeList.innerHTML = "";
-    const f = filter.toLowerCase();
-    const list = bridgeCards.filter((c) => c.de.toLowerCase().includes(f) || c.en.toLowerCase().includes(f));
+    if (loadFailed) {
+      bridgeList.textContent = "Could not load phrases. Reopen Drill to retry.";
+      $("#bridgeResultsCount").textContent = "";
+      return;
+    }
+    const list = bridgeCards.filter((c) => matches([c.de, c.en, c.note || ""]));
+    $("#bridgeResultsCount").textContent = `${Math.min(bridgeLimit, list.length)} of ${list.length} phrases`;
     if (list.length === 0) { bridgeList.innerHTML = '<div class="empty">No matches.</div>'; return; }
-    list.forEach((c) => {
+    list.slice(0, bridgeLimit).forEach((c, index) => {
       const el = document.createElement("div");
       el.className = "bridge-card";
-      el.setAttribute("role", "button");
-      el.setAttribute("tabindex", "0");
-      el.innerHTML = `<div class="bc-main">
-          <div class="de">${esc(c.de)}</div>
-          <div class="en">${esc(c.en)}</div>
-          <div class="note">${esc(c.note)}</div>
-          <div class="bc-hint">Click to practice</div>
-        </div>
-        <div class="bc-detail hidden">
+      el.innerHTML = `<button class="bc-main bc-toggle" type="button" aria-expanded="false" aria-controls="bridgeDetail${index}">
+          <span class="de">${esc(c.de)}</span>
+          <span class="en">${esc(c.en)}</span>
+          <span class="note">${esc(c.note)}</span>
+          <span class="bc-hint">Practice phrase</span>
+        </button>
+        <div class="bc-detail hidden" id="bridgeDetail${index}">
           <p class="subtle"><b>Usage tip:</b> ${esc(c.note || "Practice this phrase in your own sentence.")}</p>
           <p class="subtle"><b>Example:</b> write your own sentence using the German phrase.</p>
           <textarea class="write-area bc-practice" placeholder="Your German sentence..."></textarea>
@@ -468,19 +589,30 @@ async function renderDrill() {
           <div class="bc-practice-status subtle"></div>
         </div>`;
       const detail = el.querySelector(".bc-detail");
+      const toggleBtn = el.querySelector(".bc-toggle");
       const speakBtn = el.querySelector(".bc-detail button");
       const saveBtn = el.querySelectorAll(".bc-detail button")[1];
+      const practice = el.querySelector(".bc-practice");
       const status = el.querySelector(".bc-practice-status");
+      practice.value = (state.user.bridgeDrafts || {})[c.de] || "";
+      practice.oninput = () => {
+        if (!state.user.bridgeDrafts) state.user.bridgeDrafts = {};
+        state.user.bridgeDrafts[c.de] = practice.value;
+        status.textContent = saveUser() ? "Draft saved." : "Draft is available for this session only.";
+      };
       const toggle = () => {
         const open = detail.classList.toggle("hidden");
+        toggleBtn.setAttribute("aria-expanded", String(!open));
         el.classList.toggle("expanded", !open);
         if (!open) {
-          if (practiced.has(c.de)) { status.textContent = "Marked practiced."; saveBtn.disabled = true; }
+          if (practiced.has(c.de)) { status.textContent = "Previously practiced. You can write another sentence."; }
           else status.textContent = "Write a sentence, then save & mark practiced.";
         }
       };
-      el.onclick = toggle;
-      el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+      el.onclick = (e) => {
+        if (e.target.closest(".bc-detail")) return;
+        toggle();
+      };
       speakBtn.onclick = (e) => {
         e.stopPropagation();
         try {
@@ -488,7 +620,7 @@ async function renderDrill() {
           window.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(c.de);
           u.lang = "de-DE"; u.rate = state.user.voiceRate || 1.0;
-          const v = (state.voices || []).find((x) => x.lang === "de-DE");
+          const v = preferredVoice();
           if (v) u.voice = v;
           window.speechSynthesis.speak(u);
           status.textContent = "Playing audio...";
@@ -496,21 +628,32 @@ async function renderDrill() {
       };
       saveBtn.onclick = (e) => {
         e.stopPropagation();
-        const area = el.querySelector(".bc-practice");
-        const text = (area.value || "").trim();
+        const text = (practice.value || "").trim();
         if (!text) { status.textContent = "Write a sentence first."; return; }
         if (!state.user.journal) state.user.journal = [];
-        state.user.journal.push({ day: "Drill", text });
+        if (!state.user.journal.some((e) => e.day === "Drill" && e.text === text)) {
+          state.user.journal.push({ day: "Drill", text });
+        }
+        if (state.user.bridgeDrafts) delete state.user.bridgeDrafts[c.de];
+        practice.value = "";
         savePracticed(c.de);
         status.textContent = "Saved & marked practiced.";
-        saveBtn.disabled = true;
         renderJournal();
       };
       bridgeList.appendChild(el);
     });
+    if (list.length > bridgeLimit) {
+      const more = document.createElement("button");
+      more.className = "btn outline";
+      more.textContent = "Show more phrases";
+      more.onclick = () => { bridgeLimit += 24; renderBridges(search.value); };
+      bridgeList.appendChild(more);
+    }
   }
-  renderBridges("");
-  search.addEventListener("input", (e) => renderBridges(e.target.value));
+  renderBridges(search.value);
+  search.oninput = (e) => {
+    bridgeLimit = 24; renderBridges(e.target.value); renderMistakes(); renderJournal();
+  };
   // journal
   renderJournal();
 }
@@ -544,6 +687,24 @@ async function renderProgress() {
   c.className = "stat-card";
   c.innerHTML = `<span class="val">${pct}%</span><span class="lab">overall complete</span>`;
   stats.appendChild(c);
+  const summary = $("#progressSummary");
+  if (summary) {
+    const minutes = state.daysIndex.reduce((sum, day) => {
+      const entry = state.user.done[day.day_id];
+      return sum + (entry ? entry.mode === "lazy" ? 5 : Number(day.minutes) || 0 : 0);
+    }, 0);
+    summary.textContent = `${doneCount} of ${total} days complete · ${minutes} planned study minutes · ${computeStreak()} day streak`;
+  }
+  const scores = Object.values(state.user.assessments || {}).map((a) => a.best).filter(Boolean);
+  const scoredQuestions = scores.reduce((sum, a) => sum + a.total, 0);
+  const correctQuestions = scores.reduce((sum, a) => sum + a.correct, 0);
+  const assessment = $("#assessmentSummary");
+  assessment.innerHTML = `<h3>Quiz results</h3>
+    <p class="subtle">${scoredQuestions
+      ? `${scores.length} fully answered quizzes · ${Math.round(correctQuestions / scoredQuestions * 100)}% across best scores`
+      : "Complete all questions in a reading or listening quiz to record a score."}</p>
+    <button class="btn outline small mt-8" id="btnReviewMistakes">Review mistakes</button>`;
+  $("#btnReviewMistakes").onclick = () => showView("drill");
 
   // module bars
   modOrder.forEach((m) => {
@@ -594,17 +755,19 @@ async function renderProgress() {
   // gate card (D17-D20 >= 60%) + B1 checkpoint D42
   const gateDays = ["D17", "D18", "D19", "D20"];
   const gateDone = gateDays.every((d) => !!state.user.done[d]);
-  const cpDone = !!state.user.done["D42"];
+  const cpScore = (state.user.assessments || {}).D42?.best;
+  const cpPercent = cpScore ? Math.round(cpScore.correct / cpScore.total * 100) : null;
+  const cpLabel = cpPercent === null ? "Not scored" : cpPercent >= 60 ? "Target met · " + cpPercent + "%" : "Review · " + cpPercent + "%";
   gate.innerHTML = `
     <h3 class="gate-title">A2 &rarr; B1 Gate</h3>
     <div class="gate-row">
       <div class="gate-box">
         <div class="gate-label">D17\u2013D20 mini-exams</div>
-        <div class="gate-val ${gateDone ? "ok" : "pending"}">${gateDone ? "PASSED" : "Pending"}</div>
+        <div class="gate-val ${gateDone ? "ok" : "pending"}">${gateDone ? "Complete" : "Pending"}</div>
       </div>
       <div class="gate-box">
-        <div class="gate-label">D42 B1 Checkpoint</div>
-        <div class="gate-val ${cpDone ? "ok" : "pending"}">${cpDone ? "PASSED" : "Pending"}</div>
+        <div class="gate-label">D42 checkpoint quiz · target 60%</div>
+        <div class="gate-val ${cpPercent !== null && cpPercent >= 60 ? "ok" : "pending"}">${cpLabel}</div>
       </div>
     </div>
     <p class="subtle gate-note">B1 Studio integration is paused until A2 milestones are complete. No external links are opened.</p>
@@ -614,38 +777,176 @@ async function renderProgress() {
 /* ---------------- Day Runner ---------------- */
 let currentRunner = null;
 function showRunnerError(err) {
+  $("#runnerActions").classList.add("hidden");
+  $("#runnerTheory").classList.add("hidden");
+  $("#weekendPanel").classList.add("hidden");
+  $("#runnerInstructions").textContent = "";
+  $("#productionPanel").classList.add("hidden");
+  $("#productionPanel").open = false;
   const body = $("#runnerBody");
   if (!body) return;
   body.innerHTML = `<div class="card error-fallback">
     <div class="err-title">Tidak bisa membuka hari ini</div>
     <div class="err-meta err-break">${esc(err && err.message ? err.message : String(err))}</div>
-    <button class="btn primary small err-action" id="btnRunnerBack">Back to Today</button>
+    <button class="btn primary small err-action" id="btnRunnerBack">Back to previous view</button>
   </div>`;
   const b = $("#btnRunnerBack");
-  if (b) b.onclick = () => showView("today");
+  if (b) b.onclick = () => showView(runnerReturnView);
 }
-function openDay(dayId) {
+function openDay(dayId, requestedMode) {
+  const active = $(".view.active")?.id?.replace("view-", "");
+  if (active && active !== "runner") runnerReturnView = active;
+  stopRunnerActivity();
+  stopRunnerActivity = () => {};
+  currentRunner = null;
+  showView("runner");
+  const request = ++openRequest;
+  $("#runnerBody").textContent = "Loading day…";
+  $("#runnerActions").classList.add("hidden");
+  $("#runnerTheory").classList.add("hidden");
+  $("#weekendPanel").classList.add("hidden");
+  $("#runnerInstructions").textContent = "";
+  $("#productionPanel").classList.add("hidden");
+  $("#productionPanel").open = false;
+  $("#runnerSaveStatus").textContent = "";
   loadWeek(getWeekOf(dayId)).then(() => {
+    if (request !== openRequest) return;
     const day = getDayPayload(dayId);
-    if (!day) { toast("Day not found"); showView("today"); return; }
+    if (!day) { showRunnerError("Day could not be loaded. Please try again."); return; }
     state.user.lastDay = dayId;
     saveUser();
-    currentRunner = { day, answers: {}, checked: false };
-    showView("runner");
-    try { renderRunner(); }
+    const savedMode = !state.user.done[dayId] && (state.user.sessionModes || {})[dayId];
+    const mode = ["lazy", "standard", "weekend"].includes(requestedMode) ? requestedMode
+      : ["lazy", "standard", "weekend"].includes(savedMode) ? savedMode : "standard";
+    currentRunner = { day, mode, answers: {}, checked: false };
+    saveSessionMode(mode);
+    try {
+      renderRunner();
+      bindRunnerDraft(dayId);
+      $("#runnerActions").classList.remove("hidden");
+    }
     catch (err) { console.error(err); showRunnerError(err); }
   }).catch((err) => {
+    if (request !== openRequest) return;
     console.error(err);
     showView("runner");
     showRunnerError(err);
   });
 }
+function saveSessionMode(mode) {
+  if (!currentRunner) return;
+  currentRunner.mode = mode;
+  if (!state.user.sessionModes) state.user.sessionModes = {};
+  state.user.sessionModes[currentRunner.day.day_id] = mode;
+  saveUser();
+  $$("#view-runner [data-session-mode]").forEach((button) => {
+    const selected = button.dataset.sessionMode === mode;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+  const hints = {
+    lazy: "Focus on one question or sentence. Mark this as a 5-minute session when finished.",
+    standard: "Work through the task and review your answers at your own pace.",
+    weekend: "Allow extra time for the weekend practice and active production.",
+  };
+  $("#sessionModeHint").textContent = hints[mode];
+  $("#btnMarkDone").textContent = mode === "lazy" ? "Mark 5-Min Done"
+    : mode === "weekend" ? "Mark Weekend Done" : "Mark Day Done";
+}
+$$("[data-session-mode]").forEach((button) => {
+  button.onclick = () => saveSessionMode(button.dataset.sessionMode);
+});
+
+function bindRunnerDraft(dayId) {
+  const body = $("#runnerBody");
+  const runner = $("#view-runner");
+  const status = $("#runnerSaveStatus");
+  const draft = (state.user.drafts || {})[dayId] || {};
+  const area = body.querySelector("#writeArea, #speakNotes");
+  if (area) {
+    area.value = draft.text || "";
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  runner.querySelectorAll("[data-draft-field]").forEach((field) => {
+    field.value = (draft.fields || {})[field.dataset.draftField] || "";
+  });
+  runner.querySelectorAll("[data-draft-check]").forEach((check) => {
+    check.checked = !!(draft.checks || {})[check.dataset.draftCheck];
+  });
+  body.querySelectorAll('input[type="radio"]').forEach((input) => {
+    if (draft.choices && draft.choices[input.name] === input.value) input.checked = true;
+  });
+  const persist = () => {
+    if (!state.user.drafts) state.user.drafts = {};
+    const choices = {};
+    body.querySelectorAll('input[type="radio"]:checked').forEach((input) => {
+      choices[input.name] = input.value;
+    });
+    const fields = {}, checks = {};
+    runner.querySelectorAll("[data-draft-field]").forEach((field) => {
+      fields[field.dataset.draftField] = field.value;
+    });
+    runner.querySelectorAll("[data-draft-check]").forEach((check) => {
+      checks[check.dataset.draftCheck] = check.checked;
+    });
+    state.user.drafts[dayId] = { text: area ? area.value : "", choices, fields, checks, updatedAt: new Date().toISOString() };
+    status.textContent = saveUser() ? "Draft saved on this device." : "Draft is available for this session only.";
+  };
+  if (area) area.addEventListener("input", persist);
+  runner.querySelectorAll("[data-draft-field]").forEach((field) => field.addEventListener("input", persist));
+  runner.querySelectorAll("[data-draft-check]").forEach((check) => check.addEventListener("change", persist));
+  body.querySelectorAll('input[type="radio"]').forEach((input) => input.addEventListener("change", persist));
+  if (draft.updatedAt) status.textContent = "Saved draft restored.";
+}
 function getWeekOf(dayId) {
   const d = state.daysIndex.find((x) => x.day_id === dayId);
   return d ? d.week_num : 1;
 }
+function renderSupplementaryItems(body, day) {
+  (day.items || []).forEach((item, index) => {
+    if (item.type === "checklist") {
+      const section = document.createElement("section");
+      section.className = "card mt-12";
+      section.innerHTML = `<h3>Readiness checklist</h3>
+        ${(item.checklist || []).map((text, i) => `<label class="checklist-row">
+          <input type="checkbox" data-draft-check="check${index}_${i}"><span>${esc(text)}</span></label>`).join("")}
+        <label class="field-label" for="gateReflection">${esc(item.reflection || "Reflection")}</label>
+        <textarea class="write-area" id="gateReflection" data-draft-field="reflection" placeholder="Write your reflection…"></textarea>
+        <p class="subtle mt-8"><b>Next steps</b> ${esc(item.next_steps || "")}</p>`;
+      body.appendChild(section);
+    } else if (item.type === "error_spotting") {
+      const section = document.createElement("section");
+      section.className = "card mt-12";
+      section.innerHTML = `<h3>Error spotting</h3>
+        <p class="subtle">${esc(item.instructions || "")}</p>
+        <p class="exam-text">${esc(item.paragraph || "")}</p>
+        <label class="field-label" for="errorNotes">Your corrections</label>
+        <textarea class="write-area" id="errorNotes" data-draft-field="corrections"></textarea>
+        <details class="mt-8"><summary>Review corrections</summary>
+          ${(item.mistakes || []).map((m) => `<p class="theory-box"><b>${esc(m.correction)}</b><br>${esc(m.why)}</p>`).join("")}
+        </details>`;
+      body.appendChild(section);
+    } else if (index > 0 && item.type === "schreiben") {
+      const section = document.createElement("section");
+      section.className = "card mt-12";
+      const model = Object.entries(item).find(([key]) => key.startsWith("muster"))?.[1] || "";
+      section.innerHTML = `<h3>Writing practice</h3><p>${esc(item.task || "")}</p>
+        <ul class="list-plain">${(item.leitpunkte || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+        <label class="field-label" for="extraWriting">Your reply</label>
+        <textarea class="write-area" id="extraWriting" data-draft-field="extraWriting"></textarea>
+        <details class="mt-8"><summary>Model answer</summary><p class="model-copy">${esc(model)}</p></details>`;
+      body.appendChild(section);
+    }
+  });
+}
 function renderRunner() {
   const d = currentRunner.day;
+  $("#runnerInstructions").textContent = d.instructions || "";
+  const weekend = $("#weekendPanel");
+  const tasks = Array.isArray(d.weekend_bonus) ? d.weekend_bonus : [];
+  weekend.classList.toggle("hidden", !tasks.length);
+  weekend.open = false;
+  $("#weekendTasks").innerHTML = tasks.map((task) => `<li>${esc(task)}</li>`).join("");
   $("#runnerTitle").textContent = d.title;
   $("#runnerMeta").textContent = `${d.day_id} \u00b7 ${d.level_badge} \u00b7 ${d.module} \u00b7 ${d.teil} \u00b7 ${d.minutes} min${d.is_weekend ? " \u00b7 weekend" : ""}`;
   const body = $("#runnerBody");
@@ -655,7 +956,14 @@ function renderRunner() {
   else if (t === "horen" || t === "hören") renderHoren(body, d);
   else if (t === "schreiben") renderSchreiben(body, d);
   else if (t === "sprechen") renderSprechen(body, d);
+  else if (t === "gate") {
+    if (d.items[0]?.type === "lesen_b1") renderLesen(body, d);
+  }
   else body.innerHTML = `<p class="empty">Unknown module: ${esc(d.module)}</p>`;
+  renderSupplementaryItems(body, d);
+  const prompt = d.solution?.active_production_prompt;
+  $("#productionPanel").classList.toggle("hidden", !prompt);
+  $("#productionPrompt").textContent = prompt || "";
   // theory toggle
   const theory = $("#runnerTheory");
   const tb = $("#runnerTheoryBody");
@@ -700,7 +1008,7 @@ function renderLesen(body, d) {
   html.push(`<div class="options" id="lesenOptions"></div>`);
   html.push(`<div class="check-wrap"><button class="btn primary" id="btnCheckLesen">Check Answers</button></div>`);
   html.push(`<div id="lesenFeedback"></div>`);
-  body.innerHTML = html;
+  body.innerHTML = html.join("");
   (it.questions || []).forEach((q, i) => {
     const o = document.createElement("div");
     o.className = "option";
@@ -716,8 +1024,8 @@ function renderLesen(body, d) {
   // font controls (persistent across days)
   let size = state.user.fontSize || 1.05;
   const applyFont = (s) => {
-    size = s; state.user.fontSize = size; saveUser();
-    const fs = s <= 0.95 ? "font-sm" : s <= 1.15 ? "font-md" : "font-lg";
+    size = Math.round(s * 100) / 100; state.user.fontSize = size; saveUser();
+    const fs = size <= 0.95 ? "font-sm" : size <= 1.15 ? "font-md" : "font-lg";
     $$(".exam-text").forEach((el) => { el.classList.remove("font-sm", "font-md", "font-lg"); el.classList.add(fs); });
   };
   applyFont(size);
@@ -740,52 +1048,92 @@ function renderHoren(body, d) {
       <button class="btn outline" id="btnNext">\u23ed Next</button>
     </div>
     <div class="speed-pill"><span>Speed:</span> <span id="rateVal">1.0x</span></div>
+    <p class="subtle" id="audioPosition" aria-live="polite"></p>
+    <div class="flex-row mt-8" role="group" aria-label="Listening speed">
+      <button class="btn outline small runner-rate" data-rate="0.75">0.75x</button>
+      <button class="btn outline small runner-rate" data-rate="0.85">0.85x</button>
+      <button class="btn outline small runner-rate" data-rate="1">1.0x</button>
+    </div>
     <p class="no-voice hidden" id="noVoiceHint">No German voice detected &mdash; open on Android Chrome/Edge or use Read Transcript after attempting.</p>
   </div>
   <div class="options" id="horenOptions"></div>
   <div class="check-wrap"><button class="btn primary" id="btnCheckHoren">Check Answers</button></div>
-  <div class="transcript-wrap"><button class="btn outline" id="btnShowTrans">Show Transcript (after answering)</button>
+  <div class="transcript-wrap"><button class="btn outline" id="btnShowTrans" aria-expanded="false" aria-controls="horenTranscript">Show Transcript</button>
     <div class="transcript" id="horenTranscript"></div></div>
   <div id="horenFeedback"></div>`;
   body.innerHTML = html;
-  // audio
-  let utterance = null;
-  let playing = false;
-  let lineIdx = 0;
+  const hasGermanVoice = state.voices.some((voice) => /^de(?:-|$)/i.test(voice.lang));
+  $("#noVoiceHint").classList.toggle("hidden", hasGermanVoice);
+  let lineIdx = 0, playing = false, paused = false, generation = 0;
+  let rate = state.user.voiceRate || 1.0;
   const rateVal = $("#rateVal");
-  let rate = 1.0;
-  const setRate = (r) => { rate = r; rateVal.textContent = r + "x"; if (utterance) utterance.rate = r; };
-  $("#rateMinus").onclick = () => setRate(0.75);
-  $("#rateOne").onclick = () => setRate(1.0);
-  $("#ratePlus").onclick = () => setRate(0.85);
-  const speak = (text) => {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "de-DE";
-      utterance.rate = rate;
-      const v = state.voices.find((x) => x.lang === "de-DE") || state.voices[0];
-      if (v) utterance.voice = v;
-      window.speechSynthesis.speak(utterance);
+  const playBtn = $("#btnPlay");
+  rateVal.textContent = rate + "x";
+  const updatePlayback = () => {
+    playBtn.textContent = paused ? "Resume" : playing ? "Pause" : "Play";
+    $("#audioPosition").textContent = transcript.length ? "Line " + (lineIdx + 1) + " of " + transcript.length : "No audio lines";
+  };
+  const stop = () => {
+    generation++;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    playing = paused = false;
+    updatePlayback();
+  };
+  const speakLine = () => {
+    if (!transcript[lineIdx]) { stop(); lineIdx = 0; updatePlayback(); return; }
+    if (!("speechSynthesis" in window)) { stop(); toast("Speech synthesis unavailable."); return; }
+    const id = ++generation;
+    const u = new SpeechSynthesisUtterance(transcript[lineIdx].text);
+    u.lang = "de-DE"; u.rate = rate;
+    const voice = preferredVoice();
+    if (voice) u.voice = voice;
+    u.onend = () => {
+      if (id !== generation || !playing || paused) return;
+      lineIdx++;
+      if (lineIdx < transcript.length) speakLine();
+      else { playing = false; lineIdx = 0; updatePlayback(); }
+    };
+    u.onerror = () => {
+      if (id !== generation) return;
+      playing = paused = false; updatePlayback();
+      toast("Audio could not play. Try the transcript.");
+    };
+    window.speechSynthesis.speak(u);
+    updatePlayback();
+  };
+  const togglePlayback = () => {
+    if (!transcript.length) { toast("No transcript available"); return; }
+    if (!("speechSynthesis" in window)) { toast("Speech synthesis unavailable."); return; }
+    if (playing && !paused) {
+      window.speechSynthesis.pause(); paused = true; updatePlayback();
+    } else if (paused) {
+      window.speechSynthesis.resume(); paused = false; updatePlayback();
+    } else {
+      window.speechSynthesis.cancel(); playing = true; speakLine();
     }
   };
-  const stop = () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); playing = false; $("#btnPlay").textContent = "\u25b6 Play"; };
-  $("#btnPlay").onclick = () => {
-    if (!transcript.length) { toast("No transcript available"); return; }
-    if (!playing) { speak(transcript[lineIdx].text); playing = true; $("#btnPlay").textContent = "\u2758\u2758 Pause"; }
-    else { stop(); }
+  playBtn.onclick = togglePlayback;
+  $("#btnPause").onclick = () => { if (playing && !paused) togglePlayback(); };
+  $("#btnStop").onclick = () => { stop(); lineIdx = 0; updatePlayback(); };
+  $("#btnPrev").onclick = () => {
+    stop(); lineIdx = Math.max(0, lineIdx - 1); updatePlayback();
   };
-  $("#btnPause").onclick = stop;
-  $("#btnStop").onclick = () => { stop(); lineIdx = 0; };
-  $("#btnPrev").onclick = () => { lineIdx = Math.max(0, lineIdx - 1); speak(transcript[lineIdx].text); };
-  $("#btnNext").onclick = () => { lineIdx = Math.min(transcript.length - 1, lineIdx + 1); speak(transcript[lineIdx].text); };
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.onvoiceschanged = () => {
-      state.voices = window.speechSynthesis.getVoices();
-      fillVoices();
+  $("#btnNext").onclick = () => {
+    stop(); lineIdx = Math.min(Math.max(0, transcript.length - 1), lineIdx + 1); updatePlayback();
+  };
+  $$(".runner-rate").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.rate) === rate);
+    b.onclick = () => {
+      const wasPlaying = playing && !paused;
+      stop();
+      rate = Number(b.dataset.rate); state.user.voiceRate = rate; saveUser();
+      rateVal.textContent = rate + "x"; syncHubRate();
+      $$(".runner-rate").forEach((r) => r.classList.toggle("active", r === b));
+      if (wasPlaying) { playing = true; speakLine(); }
     };
-    window.speechSynthesis.getVoices();
-  }
+  });
+  stopRunnerActivity = stop;
+  updatePlayback();
   (it.questions || []).forEach((q, i) => {
     const o = document.createElement("div");
     o.className = "option";
@@ -806,8 +1154,16 @@ function renderHoren(body, d) {
     } else {
       tr.classList.remove("show");
     }
+    const shown = tr.classList.contains("show");
+    $("#btnShowTrans").setAttribute("aria-expanded", String(shown));
+    $("#btnShowTrans").textContent = shown ? "Hide Transcript" : "Show Transcript";
   };
   $("#btnCheckHoren").onclick = () => checkHoren(it);
+}
+function preferredVoice() {
+  return state.voices.find((v) => (v.voiceURI || v.name) === state.user.voiceUri)
+    || state.voices.find((v) => v.lang === "de-DE")
+    || state.voices.find((v) => v.lang.toLowerCase().startsWith("de"));
 }
 function fillVoices() {
   const sel = $("#voiceSelect");
@@ -819,15 +1175,16 @@ function fillVoices() {
     o.textContent = `${v.name} (${v.lang})`;
     sel.appendChild(o);
   });
-  const de = state.voices.find((x) => x.lang === "de-DE");
+  const de = preferredVoice();
   if (de) sel.value = de.voiceURI || de.name;
+  sel.onchange = () => { state.user.voiceUri = sel.value; saveUser(); };
   $("#btnTestVoice").onclick = () => {
     try {
       if (!("speechSynthesis" in window)) { toast("Speech synthesis not available"); return; }
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance("Guten Tag. Dies ist ein Test auf Deutsch.");
       u.lang = "de-DE"; u.rate = state.user.voiceRate || 1.0;
-      const v = state.voices.find((x) => x.lang === "de-DE") || state.voices[0];
+      const v = preferredVoice();
       if (v) u.voice = v;
       window.speechSynthesis.speak(u);
     } catch (err) { toast("Audio unavailable: " + err.message); }
@@ -851,15 +1208,29 @@ function renderSchreiben(body, d) {
     it.leitpunkte.forEach((lp) => html += `<li class="li-tight">${esc(lp)}</li>`);
     html += `</ul></div>`;
   }
-  if (target) html += `<div class="word-counter" id="wcCounter">Target: about ${target} words (band ${band}) <span class="off" id="wcStatus">0 words</span></div>`;
-  html += `<textarea id="writeArea" class="write-area" placeholder="Write your answer here&hellip;"></textarea>`;
+  if (Array.isArray(it.connectors) && it.connectors.length) {
+    html += `<div class="redemittel"><h4>Useful connectors</h4>
+      <p>${it.connectors.map((c) => esc(c)).join(" · ")}</p></div>`;
+  }
+  if (target) html += `<div class="word-counter" id="wcCounter">Target: about ${target} words · <span class="status off" id="wcStatus">0 words</span></div>`;
+  html += `<textarea id="writeArea" class="write-area" aria-label="Your writing answer" placeholder="Write your answer here&hellip;"></textarea>`;
   html += `<div class="keypad">`;
   ["\u00e4", "\u00f6", "\u00fc", "\u00df", "\u00c4", "\u00d6", "\u00dc", "\u201e", "\u201c"].forEach((ch) => {
     html += `<button class="btn" data-char="${esc(ch)}">${ch}</button>`;
   });
   html += `</div>`;
-  html += `<div class="model-wrap"><button class="btn outline" id="btnShowModel">Show Model Answer</button>
-    <div class="model-text" id="modelText">${esc((sol.answer_key && sol.answer_key[0] && sol.answer_key[0].answer) || "")}</div></div>`;
+  const answers = Array.isArray(sol.answer_key) ? sol.answer_key : [];
+  const model = answers.find((a) => /model answer/i.test(a.item || ""))
+    || answers.find((a) => !/weak/i.test(a.item || ""));
+  const weak = answers.find((a) => /weak/i.test(a.item || ""));
+  html += `<div class="model-wrap"><button class="btn outline" id="btnShowModel" aria-expanded="false" aria-controls="modelText">Show Model Answer</button>
+    <div class="model-text" id="modelText">${esc(model?.answer || it.model_answer || "")}
+      ${it.model_note ? `<p class="subtle">${esc(it.model_note)}</p>` : ""}</div></div>`;
+  if (weak || it.weak_draft) {
+    html += `<details class="mt-10"><summary>Review weak draft</summary>
+      <p class="model-copy">${esc(weak?.answer || it.weak_draft)}</p>
+      <p class="subtle">${esc(it.weak_note || weak?.explanation || "")}</p></details>`;
+  }
   if (sol.rubric && sol.rubric.length) {
     html += `<div class="rubric"><table><thead><tr><th>Criterion</th><th>Pts</th><th>Description</th></tr></thead><tbody>`;
     sol.rubric.forEach((r) => html += `<tr><td>${esc(r.criterion)}</td><td>${r.points}</td><td>${esc(r.desc)}</td></tr>`);
@@ -876,10 +1247,11 @@ function renderSchreiben(body, d) {
   const updateWc = () => {
     const text = area.value;
     const words = text.trim() ? text.trim().split(/\s+/).filter((w) => w.length > 0).length : 0;
-    status.textContent = `${words} words`;
-    if (target) {
-      const lo = parseInt(String(band).match(/(\d+)/)?.[1] || "0", 10) || 0;
-      const hi = parseInt(String(band).match(/,?\s*(\d+)\s*$/)?.[1] || String(lo + 15), 10) || (lo + 15);
+    if (status) status.textContent = `${words} words`;
+    if (target && status) {
+      const margin = Math.max(5, Math.round(target * 0.1));
+      const lo = Math.max(1, target - margin);
+      const hi = target + margin;
       if (words < lo) { status.className = "status off"; }
       else if (words > hi) { status.className = "status warn"; }
       else { status.className = "status on"; }
@@ -890,18 +1262,19 @@ function renderSchreiben(body, d) {
   $("#btnShowModel").onclick = () => {
     const mt = $("#modelText");
     mt.classList.toggle("show");
+    $("#btnShowModel").setAttribute("aria-expanded", String(mt.classList.contains("show")));
     $("#btnShowModel").textContent = mt.classList.contains("show") ? "Hide Model Answer" : "Show Model Answer";
   };
   $("#btnCopyPrompt").onclick = () => {
     const prompt = `Please correct my German writing for Goethe A2/B1 level. Criteria: (1) address all bullet points, (2) meet the word target (~${target} words, band ${band}), (3) correct grammar (case, verb position, conjugation), (4) appropriate register (du/Sie).\n\nMy draft:\n${area.value}\n\nPlease explain corrections in clear English at IELTS Band 6.0 level.`;
-    navigator.clipboard.writeText(prompt).then(() => toast("Prompt copied"));
+    copyText(prompt);
   };
   window.insertChar = (ch) => {
     area.focus();
     const pos = area.selectionStart;
-    area.value = area.value.slice(0, pos) + ch + area.value.slice(pos);
+    area.value = area.value.slice(0, pos) + ch + area.value.slice(area.selectionEnd);
     area.selectionStart = area.selectionEnd = pos + 1;
-    updateWc();
+    area.dispatchEvent(new Event("input", { bubbles: true }));
   };
 }
 
@@ -911,6 +1284,11 @@ function renderSprechen(body, d) {
   let html = `<div class="speak-cards">`;
   html += `<div class="speak-card"><div class="part">Part 1 \u2014 Introduce &amp; ask</div>`;
   (it.teil1 || []).forEach((t) => html += `<p>\u25b6 ${esc(t)}</p>`);
+  if (it.role_card_a || it.role_card_b) {
+    html += `<details class="mt-8"><summary>Role cards</summary>
+      ${it.role_card_a ? `<p><b>Role A</b> ${esc(it.role_card_a)}</p>` : ""}
+      ${it.role_card_b ? `<p><b>Role B</b> ${esc(it.role_card_b)}</p>` : ""}</details>`;
+  }
   html += `</div>`;
   html += `<div class="speak-card"><div class="part">Part 2 \u2014 Speak about a topic</div>`;
   (it.teil2 || []).forEach((t) => html += `<p>\u25b6 ${esc(t)}</p>`);
@@ -921,34 +1299,66 @@ function renderSprechen(body, d) {
       <button class="btn outline" id="btnT2">120s</button>
       <button class="btn outline" id="btnT3">180s</button>
       <button class="btn outline" id="btnT4">240s</button>
+      <button class="btn outline" id="btnTimerPause">Pause</button>
+      <button class="btn outline" id="btnTimerReset">Reset</button>
     </div></div>`;
+  html += `<label class="field-label" for="speakNotes">Speaking notes (optional)</label>
+    <textarea class="write-area" id="speakNotes" placeholder="Write keywords or a short reflection…"></textarea>`;
   html += `<div class="redemittel"><h4>Redemittel (useful phrases)</h4>`;
-  (it.redemittel || []).forEach((r) => {
-    html += `<span class="red-chip" data-de="${esc(r[0])}" data-en="${esc(r[1])}">${esc(r[0])}</span>`;
+  (it.redemittel || []).forEach((r, i) => {
+    html += `<button class="red-chip" data-phrase-index="${i}">${esc(r[0])}</button>`;
   });
   html += `</div>`;
-  html += `<div class="mt-10"><div class="model-wrap"><button class="btn outline" id="btnShowSample">Show Sample Answer</button>
-    <div class="model-text" id="modelText">${esc((sol_answer(d) || ""))}</div></div></div>`;
+  html += `<div class="mt-10"><div class="model-wrap"><button class="btn outline" id="btnShowSample" aria-expanded="false" aria-controls="modelText">Show Sample Answer</button>
+    <div class="model-text" id="modelText">${esc((sol_answer(d) || it.sample || it.sample_dialogue || ""))}
+      ${it.sample_note ? `<p class="subtle">${esc(it.sample_note)}</p>` : ""}</div></div></div>`;
   body.innerHTML = html;
   // timer
-  let seconds = 180, tId = null, running = false;
+  let seconds = 180, duration = 180, tId = null, deadline = 0;
   const td = $("#timerDisplay");
-  const renderT = () => { td.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")};`; };
-  const startT = (s) => { stopT(); seconds = s; running = true; tId = setInterval(() => { seconds--; if (seconds <= 0) { stopT(); renderT(); toast("Time up!"); } else renderT(); }, 1000); };
-  const stopT = () => { if (tId) clearInterval(tId); tId = null; running = false; };
-  const resetT = () => { stopT(); seconds = 180; renderT(); };
+  const pauseBtn = $("#btnTimerPause");
+  const renderT = () => { td.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; };
+  const stopT = () => {
+    if (tId !== null) clearInterval(tId);
+    tId = null;
+    pauseBtn.textContent = "Resume";
+  };
+  const resumeT = () => {
+    if (seconds <= 0) seconds = duration;
+    deadline = Date.now() + seconds * 1000;
+    pauseBtn.textContent = "Pause";
+    tId = setInterval(() => {
+      seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      renderT();
+      if (!seconds) { stopT(); toast("Time up!"); }
+    }, 200);
+  };
+  const startT = (s) => { stopT(); duration = seconds = s; renderT(); resumeT(); };
+  pauseBtn.textContent = "Start";
+  pauseBtn.onclick = () => {
+    if (tId !== null) {
+      seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      stopT(); renderT();
+    } else resumeT();
+  };
+  $("#btnTimerReset").onclick = () => {
+    stopT(); seconds = duration; renderT(); pauseBtn.textContent = "Start";
+  };
+  stopRunnerActivity = stopT;
   ["btnT1","btnT2","btnT3","btnT4"].forEach((id, i) => { $("#"+id).onclick = () => startT([60,120,180,240][i]); });
   renderT();
   // redemittel copy
   $$(".red-chip").forEach((chip) => {
+    chip.title = it.redemittel[Number(chip.dataset.phraseIndex)][1] || "Copy phrase";
     chip.onclick = () => {
-      const de = chip.getAttribute("data-de");
-      navigator.clipboard.writeText(de).then(() => { chip.classList.add("used"); setTimeout(() => chip.classList.remove("used"), 1200); toast("Copied: " + de); });
+      const de = it.redemittel[Number(chip.dataset.phraseIndex)][0];
+      copyText(de);
     };
   });
   $("#btnShowSample").onclick = () => {
     const mt = $("#modelText");
     mt.classList.toggle("show");
+    $("#btnShowSample").setAttribute("aria-expanded", String(mt.classList.contains("show")));
     $("#btnShowSample").textContent = mt.classList.contains("show") ? "Hide Sample" : "Show Sample";
   };
 }
@@ -969,17 +1379,19 @@ function checkLesen(it) {
     const opts = qs[i].options;
     const labels = document.querySelectorAll(`input[name="q${i}"]`);
     labels.forEach((lab, j) => {
-      const parent = lab.closest(".option");
+      const parent = lab.closest(".opt-label");
       if (!parent) return;
       parent.classList.remove("correct", "wrong");
       if (j === q.answer) parent.classList.add("correct");
       else if (j === chosen && chosen !== q.answer) parent.classList.add("wrong");
     });
   });
+  recordAssessment(correct, qs.length);
   const fb = $("#lesenFeedback");
   fb.innerHTML = `<div class="why show"><p><b>Score: ${correct} / ${qs.length}</b></p><p class="mt-6">${qs.map((q, i) => `<b>${q.item ?? i + 1}:</b> ${esc(q.explanation)}`).join(" ")}</p></div>`;
   if (correct < qs.length) {
-    const err = document.createElement("div");
+    const err = document.createElement("button");
+    err.type = "button";
     err.className = "errorlog-chip";
     err.textContent = "\u26a0 Log mistakes to retry queue";
     err.onclick = () => {
@@ -987,13 +1399,16 @@ function checkLesen(it) {
         const sel = document.querySelector(`input[name="q${i}"]:checked`);
         const chosen = sel ? parseInt(sel.value, 10) : -1;
         if (chosen !== q.answer) {
+          const alreadyLogged = state.user.mistakes.some((m) => m.day === currentRunner.day.day_id && m.item === (q.item ?? i));
           state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === (q.item ?? i)));
           state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[q.answer] });
-          state.user.errorTags["Synonym Trap"] = (state.user.errorTags["Synonym Trap"] || 0) + 1;
+          if (!alreadyLogged) state.user.errorTags["Synonym Trap"] = (state.user.errorTags["Synonym Trap"] || 0) + 1;
         }
       });
       saveUser();
       renderDrill();
+      err.disabled = true;
+      err.textContent = "Mistakes logged";
       toast("Mistakes logged");
     };
     fb.appendChild(err);
@@ -1014,17 +1429,20 @@ function checkHoren(it) {
     if (ok) correct++;
     const labels = document.querySelectorAll(`input[name="q${i}"]`);
     labels.forEach((lab, j) => {
-      const parent = lab.closest(".option");
+      const parent = lab.closest(".opt-label");
       if (!parent) return;
       parent.classList.remove("correct", "wrong");
       if (j === q.answer) parent.classList.add("correct");
       else if (j === chosen && chosen !== q.answer) parent.classList.add("wrong");
     });
   });
+  recordAssessment(correct, qs.length);
   const fb = $("#horenFeedback");
-  fb.innerHTML = `<div class="why show"><p><b>Score: ${correct} / ${qs.length}</b></p></div>`;
+  fb.innerHTML = `<div class="why show"><p><b>Score: ${correct} / ${qs.length}</b></p>
+    <p class="mt-6">${qs.map((q, i) => `<b>${i + 1}:</b> ${esc(q.explanation || "")}`).join(" ")}</p></div>`;
   if (correct < qs.length) {
-    const err = document.createElement("div");
+    const err = document.createElement("button");
+    err.type = "button";
     err.className = "errorlog-chip";
     err.textContent = "\u26a0 Log mistakes to retry queue";
     err.onclick = () => {
@@ -1032,13 +1450,16 @@ function checkHoren(it) {
         const sel = document.querySelector(`input[name="q${i}"]:checked`);
         const chosen = sel ? parseInt(sel.value, 10) : -1;
         if (chosen !== q.answer) {
+          const alreadyLogged = state.user.mistakes.some((m) => m.day === currentRunner.day.day_id && m.item === (q.item ?? i));
           state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === (q.item ?? i)));
           state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[q.answer] });
-          state.user.errorTags["H\u00f6ren detail"] = (state.user.errorTags["H\u00f6ren detail"] || 0) + 1;
+          if (!alreadyLogged) state.user.errorTags["H\u00f6ren detail"] = (state.user.errorTags["H\u00f6ren detail"] || 0) + 1;
         }
       });
       saveUser();
       renderDrill();
+      err.disabled = true;
+      err.textContent = "Mistakes logged";
       toast("Mistakes logged");
     };
     fb.appendChild(err);
@@ -1049,18 +1470,40 @@ function checkHoren(it) {
   renderToday();
 }
 
+function recordAssessment(correct, total) {
+  if (!currentRunner || !total) return;
+  const selected = $$("#runnerBody input[type=radio]:checked").map((input) => input.name + ":" + input.value);
+  const signature = selected.join("|");
+  if (signature === currentRunner.lastCheckSignature) return;
+  currentRunner.lastCheckSignature = signature;
+  if (!state.user.assessments) state.user.assessments = {};
+  const id = currentRunner.day.day_id;
+  const old = state.user.assessments[id] || {};
+  const attempt = {
+    correct, total, answered: selected.length,
+    threshold: currentRunner.day.solution?.pass_threshold || null,
+    ts: new Date().toISOString(),
+  };
+  let best = old.best || null;
+  if (attempt.answered === total && (!best || correct / total > best.correct / best.total)) best = attempt;
+  state.user.assessments[id] = { attempts: (old.attempts || 0) + 1, last: attempt, best };
+  saveUser();
+}
+
 /* ---------------- day done / lazy ---------------- */
 function markDone(mode) {
   if (!currentRunner) return;
   const day = currentRunner.day;
-  const area = $("#writeArea");
-  if (area && area.value.trim()) {
-    if (!state.user.journal) state.user.journal = [];
-    const text = area.value.trim();
+  const area = $("#writeArea, #speakNotes");
+  const texts = [area?.value || "", ...$$("#view-runner [data-draft-field]").map((field) => field.value)];
+  if (!state.user.journal) state.user.journal = [];
+  texts.forEach((value) => {
+    const text = value.trim();
+    if (!text) return;
     if (!state.user.journal.some((e) => e.day === day.day_id && e.text === text)) {
       state.user.journal.push({ day: day.day_id, text });
     }
-  }
+  });
   state.user.done[day.day_id] = { mode, ts: new Date().toISOString() };
   saveUser();
   renderToday();
@@ -1070,9 +1513,9 @@ function markDone(mode) {
   showView("today");
   toast(`Day ${day.day_id} marked ${mode}`);
 }
-$("#btnMarkDone").onclick = () => markDone("standard");
+$("#btnMarkDone").onclick = () => markDone(currentRunner?.mode || "standard");
 $("#btnMarkLazy").onclick = () => markDone("lazy");
-$("#btnBack").onclick = () => { showView("today"); };
+$("#btnBack").onclick = () => { showView(runnerReturnView); };
 
 /* ---------------- persistence (safe localStorage wrapper) ---------------- */
 const MEMORY = {};
@@ -1121,7 +1564,7 @@ function checkBackupReminder() {
   $("#btnDoBackup").onclick = $("#btnExportJson").onclick;
 }
 function saveUser() {
-  ls.set("goethe_study_user", state.user);
+  return ls.set("goethe_study_user", state.user);
 }
 try {
   const raw = ls.get("goethe_study_user");
@@ -1134,7 +1577,7 @@ const themeSwitch = $("#themeSwitch");
 const btnTheme = $("#btnTheme");
 const SUN_SVG = '<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
 const MOON_SVG = '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
-const syncThemeUI = () => {
+const syncThemeUI = (persist = true) => {
   const t = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", t);
   state.user.theme = t;
@@ -1146,7 +1589,7 @@ const syncThemeUI = () => {
     btnTheme.innerHTML = t === "dark" ? MOON_SVG : SUN_SVG;
     btnTheme.setAttribute("title", t === "dark" ? "Switch to light mode" : "Switch to dark mode");
   }
-  saveUser();
+  if (persist) saveUser();
 };
 const setTheme = (t) => {
   document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light");
@@ -1155,7 +1598,6 @@ const setTheme = (t) => {
 const toggleTheme = () => setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
 if (themeSwitch) themeSwitch.onclick = toggleTheme;
 if (btnTheme) btnTheme.onclick = toggleTheme;
-if (themeSwitch) themeSwitch.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleTheme(); } };
 const initialTheme = state.user.theme === "dark" ? "dark" : "light";
 document.documentElement.setAttribute("data-theme", initialTheme);
 syncThemeUI();
@@ -1184,7 +1626,10 @@ window.addEventListener("beforeinstallprompt", (e) => {
   btnInstallApp.classList.remove("hidden");
 });
 const doInstall = async () => {
-  if (!state.installPrompt) return;
+  if (!state.installPrompt) {
+    toast("Use your browser menu to install or add this app to your home screen.");
+    return;
+  }
   state.installPrompt.prompt();
   const { outcome } = await state.installPrompt.userChoice;
   state.installPrompt = null;
@@ -1202,12 +1647,6 @@ function updateInstallBtn() {
 }
 
 /* ---------------- Hub: zertiva, backup, reset ---------------- */
-$("#btnOpenZertiva").onclick = () => {
-  const u = $("#zertivaUrl").value.trim() || CONFIG.zertivaDefault;
-  state.user.zertivaUrl = u;
-  saveUser();
-  window.open(u, "_blank");
-};
 $("#btnDownloadPack").onclick = () => {
   fetchJson("/data/zertiva_b1_pack.json").then((pack) => {
     const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
@@ -1216,7 +1655,7 @@ $("#btnDownloadPack").onclick = () => {
     a.href = url; a.download = "zertiva_b1_pack.json"; a.click();
     URL.revokeObjectURL(url);
     toast("Pack downloaded");
-  });
+  }).catch(() => toast("Pack unavailable. Try again when connected."));
 };
 $("#btnExportJson").onclick = () => {
   const blob = new Blob([JSON.stringify(state.user, null, 2)], { type: "application/json" });
@@ -1274,30 +1713,143 @@ $("#fileImport").onchange = (e) => {
     } catch (err) { toast("Invalid JSON"); }
   };
   reader.readAsText(f);
+  e.target.value = "";
 };
 function mergeImport(imp) {
-  if (imp.done) Object.assign(state.user.done, imp.done);
-  if (imp.mistakes) state.user.mistakes = [...(state.user.mistakes || []), ...imp.mistakes];
-  if (imp.journal) state.user.journal = [...(state.user.journal || []), ...imp.journal];
-  if (imp.errorTags) Object.assign(state.user.errorTags, imp.errorTags);
-  if (imp.theme) setTheme(imp.theme);
-  if (imp.zertivaUrl) state.user.zertivaUrl = imp.zertivaUrl;
+  if (!imp || typeof imp !== "object" || Array.isArray(imp)) throw new Error("Invalid backup");
+  if (imp.done && typeof imp.done === "object") {
+    Object.entries(imp.done).forEach(([day, value]) => {
+      const old = state.user.done[day];
+      if (value && (!old || (value.ts || "") > (old.ts || ""))) state.user.done[day] = value;
+    });
+  }
+  const mergeList = (key, identity) => {
+    if (!Array.isArray(imp[key])) return;
+    const items = [...(state.user[key] || [])];
+    const seen = new Set(items.map(identity));
+    imp[key].forEach((item) => {
+      if (!item || typeof item !== "object") return;
+      const id = identity(item);
+      if (!seen.has(id)) { seen.add(id); items.push(item); }
+    });
+    state.user[key] = items;
+  };
+  mergeList("journal", (e) => JSON.stringify([e.day, e.text]));
+  mergeList("mistakes", (e) => JSON.stringify([e.day, e.item, e.q]));
+  ["practiced", "clinicDone", "clinicWrong"].forEach((key) => {
+    if (Array.isArray(imp[key])) state.user[key] = [...new Set([...(state.user[key] || []), ...imp[key]])];
+  });
+  if (imp.errorTags && typeof imp.errorTags === "object") {
+    Object.entries(imp.errorTags).forEach(([tag, count]) => {
+      state.user.errorTags[tag] = Math.max(state.user.errorTags[tag] || 0, Number(count) || 0);
+    });
+  }
+  if (imp.drafts && typeof imp.drafts === "object") {
+    if (!state.user.drafts) state.user.drafts = {};
+    Object.entries(imp.drafts).forEach(([day, draft]) => {
+      const old = state.user.drafts[day];
+      if (draft && (!old || (draft.updatedAt || "") > (old.updatedAt || ""))) state.user.drafts[day] = draft;
+    });
+  }
+  if (imp.quickDrafts && typeof imp.quickDrafts === "object") {
+    if (!state.user.quickDrafts) state.user.quickDrafts = {};
+    Object.entries(imp.quickDrafts).forEach(([day, text]) => {
+      if (typeof text === "string" && !(day in state.user.quickDrafts)) state.user.quickDrafts[day] = text;
+    });
+  }
+  if (imp.bridgeDrafts && typeof imp.bridgeDrafts === "object") {
+    if (!state.user.bridgeDrafts) state.user.bridgeDrafts = {};
+    Object.entries(imp.bridgeDrafts).forEach(([phrase, text]) => {
+      if (typeof text === "string" && !(phrase in state.user.bridgeDrafts)) state.user.bridgeDrafts[phrase] = text;
+    });
+  }
+  if (imp.sessionModes && typeof imp.sessionModes === "object") {
+    if (!state.user.sessionModes) state.user.sessionModes = {};
+    Object.entries(imp.sessionModes).forEach(([day, mode]) => {
+      if (!(day in state.user.sessionModes) && ["lazy", "standard", "weekend"].includes(mode)) {
+        state.user.sessionModes[day] = mode;
+      }
+    });
+  }
+  if (imp.assessments && typeof imp.assessments === "object") {
+    if (!state.user.assessments) state.user.assessments = {};
+    Object.entries(imp.assessments).forEach(([day, entry]) => {
+      if (!entry || typeof entry !== "object") return;
+      const old = state.user.assessments[day];
+      if (!old) { state.user.assessments[day] = entry; return; }
+      const next = { ...old, attempts: Math.max(old.attempts || 0, entry.attempts || 0) };
+      if (entry.last && (!old.last || entry.last.ts > old.last.ts)) next.last = entry.last;
+      if (entry.best?.total && (!old.best?.total || entry.best.correct / entry.best.total > old.best.correct / old.best.total)) {
+        next.best = entry.best;
+      }
+      state.user.assessments[day] = next;
+    });
+  }
+  if (["light", "dark"].includes(imp.theme)) setTheme(imp.theme);
+  if ([0.75, 0.85, 1].includes(imp.voiceRate)) state.user.voiceRate = imp.voiceRate;
+  if (typeof imp.voiceUri === "string") state.user.voiceUri = imp.voiceUri;
+  if (typeof imp.lastDay === "string") state.user.lastDay = imp.lastDay;
   saveUser();
+  syncHubRate();
+  fillVoices();
 }
 $("#btnRefreshSw").onclick = async () => {
   if (state.swReg) {
-    await state.swReg.update();
-    toast("Service worker updated");
-  }
+    try {
+      await state.swReg.update();
+      toast("Update check complete.");
+    } catch (err) { toast("Could not check for updates. Try again when connected."); }
+  } else toast("Offline worker is unavailable in this browser.");
 };
+async function offlinePlanRequest(type) {
+  const button = $("#btnDownloadOffline");
+  const status = $("#offlinePlanStatus");
+  if (!("serviceWorker" in navigator)) {
+    status.textContent = "Offline storage is unavailable in this browser.";
+    return;
+  }
+  if (type === "CACHE_PLAN") button.disabled = true;
+  try {
+    const registration = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Offline worker is not ready.")), 8000)),
+    ]);
+    const worker = registration.active;
+    if (!worker) throw new Error("Offline worker is not ready.");
+    await new Promise((resolve, reject) => {
+      const channel = new MessageChannel();
+      const timeout = setTimeout(() => { channel.port1.close(); reject(new Error("Offline check timed out.")); }, 90000);
+      channel.port1.onmessage = ({ data }) => {
+        if (data.error) {
+          clearTimeout(timeout); channel.port1.close(); reject(new Error(data.error)); return;
+        }
+        status.textContent = `${data.available} of ${data.total} weeks available offline.`;
+        if (data.done) {
+          clearTimeout(timeout); channel.port1.close();
+          if (data.failed?.length) status.textContent += " Some weeks could not be downloaded. Try again.";
+          resolve();
+        }
+      };
+      worker.postMessage({ type }, [channel.port2]);
+    });
+  } catch (err) {
+    status.textContent = err.message + " Try again when connected.";
+  } finally {
+    button.disabled = false;
+  }
+}
+$("#btnDownloadOffline").onclick = () => offlinePlanRequest("CACHE_PLAN");
 $("#btnReset").onclick = () => {
   const box = $("#resetConfirm");
   box.classList.toggle("hidden");
 };
 $("#btnConfirmReset").onclick = () => {
   if ($("#resetInput").value.trim() === "RESET") {
-    state.user = { done: {}, mistakes: [], journal: [], errorTags: {}, practiced: [], theme: "light", voiceRate: 1.0, zertivaUrl: CONFIG.zertivaDefault };
+    state.user = { done: {}, mistakes: [], journal: [], errorTags: {}, practiced: [], drafts: {}, clinicDone: [], clinicWrong: [], theme: "light", voiceRate: 1.0, zertivaUrl: CONFIG.zertivaDefault };
     saveUser();
+    setTheme("light");
+    syncHubRate();
+    $("#resetInput").value = "";
     $("#resetConfirm").classList.add("hidden");
     renderToday(); renderRoadmap(); renderProgress(); renderDrill();
     toast("Reset");
@@ -1328,6 +1880,7 @@ function registerSw() {
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     navigator.serviceWorker.register("/sw.js").then((reg) => {
       state.swReg = reg;
+      navigator.serviceWorker.ready.then(() => offlinePlanRequest("PLAN_STATUS"));
       console.log("SW registered", reg.scope);
       reg.addEventListener("updatefound", () => {
         const inst = reg.installing;
@@ -1350,6 +1903,10 @@ if ("speechSynthesis" in window) {
     state.voices = window.speechSynthesis.getVoices();
     fillVoices();
   };
+  state.voices = window.speechSynthesis.getVoices();
+  fillVoices();
+} else {
+  $("#btnTestVoice").onclick = () => toast("Speech synthesis not available.");
 }
 
 /* ---------------- boot ---------------- */
@@ -1379,10 +1936,30 @@ document.addEventListener("DOMContentLoaded", () => {
   checkBackupReminder();
   // bottom nav (mobile) + sidebar (desktop) click handlers
   $$(".nav-item").forEach((item) => {
+    if (item.dataset.view === "today") item.setAttribute("aria-current", "page");
     item.onclick = () => {
       const view = item.getAttribute("data-view");
       if (view) showView(view);
     };
   });
+});
+window.addEventListener("storage", (event) => {
+  if (event.key !== "goethe_study_user" || !event.newValue) return;
+  try {
+    const incoming = JSON.parse(event.newValue);
+    if (!incoming || typeof incoming !== "object") return;
+    state.user = {
+      done: {}, mistakes: [], journal: [], errorTags: {}, practiced: [], drafts: {},
+      theme: "light", voiceRate: 1, fontSize: 1, lastDay: null, ...incoming,
+    };
+    document.documentElement.setAttribute("data-theme", state.user.theme === "dark" ? "dark" : "light");
+    syncThemeUI(false);
+    syncHubRate();
+    const view = $(".view.active")?.id;
+    if (view === "view-today") renderToday();
+    if (view === "view-roadmap") renderRoadmap();
+    if (view === "view-drill") renderDrill();
+    if (view === "view-progress") renderProgress();
+  } catch (err) {}
 });
 

@@ -97,3 +97,11 @@ h3 { font-size:0.95rem;display:flex;align-items:center;gap:6px;margin-bottom:8px
 .err-action { margin-top: 6px; align-self: flex-start; }
 .ans-expl { margin-top: 4px; color: var(--text); }
 .error-fallback { background: var(--danger); color: #fff; padding: 12px 14px; border-radius: 10px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+/* Keyboard and motion preferences */
+.btn:focus-visible, .icon-btn:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

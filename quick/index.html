@@ -23,6 +23,7 @@
   <section id="view-quick" class="view active">
     <h2><span class="kicker">5-Minute Quick</span> <span id="quickDate"></span></h2>
     <div id="quickDayBadge">D&mdash;</div>
+    <p id="quickScheduleHint" class="subtle"></p>
 
     <!-- Step 1: Quick German item -->
     <div class="card step">
@@ -44,7 +45,9 @@
     <div class="card step">
       <h3><span class="step-num">3</span> Write One German Sentence</h3>
       <p class="subtle" id="quickSentPrompt">Use today&rsquo;s phrase in your own sentence.</p>
-      <textarea id="quickSentArea" class="write-area" placeholder="Write your German sentence here&hellip;"></textarea>
+      <textarea id="quickSentArea" class="write-area" aria-label="Your German sentence" placeholder="Write your German sentence here&hellip;"></textarea>
+      <p id="quickSaveStatus" class="subtle" role="status"></p>
+      <button class="btn outline small" id="btnSaveSentence">Save sentence to journal</button>
       <div class="keypad">
         <button class="btn" data-char="\u00e4">&#228;</button>
         <button class="btn" data-char="\u00f6">&#246;</button>
@@ -67,8 +70,6 @@
     <a href="/" class="footer-link">Full Studio (/)</a>
     <span class="sep">&middot;</span>
     <a href="/bridge/" class="footer-link">Bridge Clinic (/bridge/)</a>
-    <span class="sep">&middot;</span>
-    <a href="https://zertiva-b1.vercel.app" target="_blank" rel="noopener noreferrer" class="footer-link">Zertiva B1 (Separate App)</a>
   </div>
   <p class="subtle" id="offlineNote">Shared progress with Full Studio via localStorage. Works offline after first visit (service worker pre-caches shell).</p>
 </footer>

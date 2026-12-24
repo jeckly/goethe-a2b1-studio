@@ -121,6 +121,9 @@ async function loadData() {
       byWeek[w].push(d.day_id);
     }
     state.weekCache = {};
+    $("#btnListeningPractice").disabled = false;
+    $("#btnDrillListening").disabled = false;
+    if ($("#view-listening").classList.contains("active")) renderListeningPractice();
     renderToday();
     renderRoadmap();
     renderDrill();

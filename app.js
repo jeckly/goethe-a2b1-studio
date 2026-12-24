@@ -131,7 +131,9 @@ const showView = (id, options = {}) => {
     else n.removeAttribute("aria-current");
   });
   window.scrollTo(0, 0);
+  if (id === "today" && state.daysIndex.length) renderToday();
   if (id === "roadmap" && state.daysIndex.length) renderRoadmap();
+  if (id === "drill" && state.daysIndex.length) renderDrill();
   if (id === "listening") renderListeningPractice();
   if (options.route !== false && id !== "runner" && previous !== `view-${id}`) {
     writeStudioRoute(id, null, { replace: options.replace, previousView: previous?.replace("view-", "") });
@@ -258,6 +260,7 @@ function getBridgeLibrary() {
   return bridgeLibraryRequest;
 }
 function renderToday() {
+  renderReviewSummary();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const start = new Date(2026, 11, 21); // D01 date
@@ -579,6 +582,51 @@ function renderRoadmap() {
 
 /* ---------------- Drill ---------------- */
 let drillRenderId = 0;
+let reviewFilter = "due";
+let reviewTimer = null;
+function reviewDue(mistake, now = Date.now()) {
+  const due = Date.parse(mistake.review?.dueAt || "");
+  return !Number.isFinite(due) || due <= now;
+}
+function renderReviewSummary() {
+  if (reviewTimer !== null) clearTimeout(reviewTimer);
+  reviewTimer = null;
+  const mistakes = state.user.mistakes || [];
+  const now = Date.now();
+  const due = mistakes.filter(m => reviewDue(m, now)).length;
+  const card = $("#todayReviewCard");
+  if (!card) return;
+  card.classList.toggle("hidden", !mistakes.length);
+  $("#todayReviewSummary").textContent = `${due} due now · ${mistakes.length - due} scheduled`;
+  $("#btnTodayReview").textContent = due ? "Review due mistakes" : "View scheduled reviews";
+  const next = Math.min(...mistakes.map(m => Date.parse(m.review?.dueAt || "")).filter(t => t > now));
+  if (Number.isFinite(next)) {
+    reviewTimer = setTimeout(() => {
+      renderReviewSummary();
+      if ($("#view-drill").classList.contains("active")) renderDrill();
+    }, Math.min(next - now + 50, 2147483000));
+  }
+}
+function openReview(filter = "due") {
+  reviewFilter = filter;
+  $("#drillSearch").value = "";
+  showView("drill");
+  $("#reviewHeading").focus();
+}
+function scheduleReview(mistake, remembered, now = Date.now()) {
+  const intervals = [1, 3, 7, 14, 30];
+  const previous = Number(mistake.review?.intervalDays) || 0;
+  const intervalDays = remembered ? (intervals.find(days => days > previous) || 30) : 0;
+  mistake.review = {
+    intervalDays,
+    reviewedAt: new Date(now).toISOString(),
+    dueAt: new Date(now + (remembered ? intervalDays * 86400000 : 600000)).toISOString(),
+  };
+}
+function dueAfterMistake() {
+  const now = new Date().toISOString();
+  return { intervalDays: 0, reviewedAt: now, dueAt: now };
+}
 async function renderDrill() {
   const renderId = ++drillRenderId;
   const search = $("#drillSearch");
@@ -591,9 +639,21 @@ async function renderDrill() {
     const list = $("#mistakesList");
     list.innerHTML = "";
     const all = state.user.mistakes || [];
-    const filtered = [...all].reverse().filter((m) => matches([m.day, m.q, m.chosen, m.correct]));
+    const now = Date.now();
+    const dueCount = all.filter(m => reviewDue(m, now)).length;
+    const filtered = [...all].reverse().filter((m) => matches([m.day, m.q, m.chosen, m.correct])
+      && (reviewFilter === "all" || (reviewFilter === "due" ? reviewDue(m, now) : !reviewDue(m, now))));
+    $("#reviewCount").textContent = `${dueCount} due now · ${all.length - dueCount} scheduled`;
+    $$("#reviewFilters [data-review-filter]").forEach(button => {
+      const active = button.dataset.reviewFilter === reviewFilter;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+      button.onclick = () => { reviewFilter = button.dataset.reviewFilter; renderMistakes(); };
+    });
     if (!filtered.length) {
-      list.innerHTML = '<div class="empty">' + (all.length ? "No matching mistakes." : "No mistakes yet.") + '</div>';
+      list.innerHTML = '<div class="empty">' + (!all.length ? "No mistakes yet."
+        : reviewFilter === "due" && !search.value.trim() ? "No reviews due. Check Scheduled to see upcoming reviews."
+        : "No matching mistakes.") + '</div>';
       return;
     }
     const append = (m) => {
@@ -601,19 +661,26 @@ async function renderDrill() {
       el.className = "card card-small";
       el.innerHTML = '<div class="mistake-day">' + esc(m.day) + '</div>' +
         '<div class="mistake-q">' + esc(m.q) + '</div>' +
-        '<div class="mistake-meta">Chose: ' + esc(m.chosen) + ' → Correct: ' + esc(m.correct) + '</div>';
+        (reviewDue(m) ? "" : '<p class="subtle">Next review: ' + esc(new Date(m.review.dueAt).toLocaleString()) + '</p>') +
+        '<details class="mt-8"><summary>Show answer</summary><div class="mistake-meta">Chose: ' + esc(m.chosen) + ' → Correct: ' + esc(m.correct) + '</div></details>';
       const actions = document.createElement("div");
       actions.className = "flex-row mt-8";
       const open = document.createElement("button");
       open.className = "btn outline small"; open.textContent = "Open day";
       open.onclick = () => openDay(m.day);
-      const reviewed = document.createElement("button");
-      reviewed.className = "btn outline small"; reviewed.textContent = "Mark reviewed";
-      reviewed.onclick = () => {
-        state.user.mistakes = state.user.mistakes.filter((entry) => entry !== m);
-        saveUser(); renderDrill(); renderProgress(); toast("Review logged.");
-      };
-      actions.append(open, reviewed); el.appendChild(actions); list.appendChild(el);
+      actions.appendChild(open);
+      [ ["Again soon", false], ["Remembered", true] ].forEach(([label, remembered]) => {
+        const button = document.createElement("button");
+        button.className = "btn outline small"; button.textContent = label;
+        button.onclick = () => {
+          scheduleReview(m, remembered);
+          saveUser(); renderMistakes(); renderReviewSummary(); renderProgress();
+          ($("#mistakesList details summary") || $("#reviewFilters .active"))?.focus();
+          toast(remembered ? "Review scheduled." : "Review again in 10 minutes.");
+        };
+        actions.appendChild(button);
+      });
+      el.appendChild(actions); list.appendChild(el);
     };
     filtered.slice(0, 20).forEach(append);
     if (filtered.length > 20) {
@@ -624,11 +691,14 @@ async function renderDrill() {
     }
   }
   renderMistakes();
+  renderJournal();
+  search.oninput = () => { renderMistakes(); renderJournal(); };
   // bridge search
   const bridgeList = $("#bridgeList");
+  bridgeList.textContent = "Loading phrases…";
   let bridgeCards = [], loadFailed = false;
   try {
-    const data = await fetchJson("/data/bridge_library.json");
+    const data = await getBridgeLibrary();
     bridgeCards = data.cards || [];
   } catch (err) {
     loadFailed = true;
@@ -661,7 +731,13 @@ async function renderDrill() {
   function renderBridges(filter) {
     bridgeList.innerHTML = "";
     if (loadFailed) {
-      bridgeList.textContent = "Could not load phrases. Reopen Drill to retry.";
+      const message = document.createElement("p");
+      message.textContent = "Could not load phrases. Your mistakes and journal are still available.";
+      const retry = document.createElement("button");
+      retry.className = "btn outline small";
+      retry.textContent = "Retry phrases";
+      retry.onclick = () => renderDrill();
+      bridgeList.append(message, retry);
       $("#bridgeResultsCount").textContent = "";
       return;
     }
@@ -803,7 +879,7 @@ async function renderProgress() {
       ? `${scores.length} fully answered quizzes · ${Math.round(correctQuestions / scoredQuestions * 100)}% across best scores`
       : "Complete all questions in a reading or listening quiz to record a score."}</p>
     <button class="btn outline small mt-8" id="btnReviewMistakes">Review mistakes</button>`;
-  $("#btnReviewMistakes").onclick = () => showView("drill");
+  $("#btnReviewMistakes").onclick = () => openReview("due");
 
   // module bars
   modOrder.forEach((m) => {
@@ -1526,11 +1602,12 @@ function checkLesen(it) {
         if (chosen !== GoetheQuiz.answerIndex(q)) {
           const alreadyLogged = state.user.mistakes.some((m) => m.day === currentRunner.day.day_id && m.item === (q.item ?? i));
           state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === (q.item ?? i)));
-          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[GoetheQuiz.answerIndex(q)] });
+          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[GoetheQuiz.answerIndex(q)], ...(alreadyLogged ? { review: dueAfterMistake() } : {}) });
           if (!alreadyLogged) state.user.errorTags["Synonym Trap"] = (state.user.errorTags["Synonym Trap"] || 0) + 1;
         }
       });
       saveUser();
+      renderReviewSummary();
       renderDrill();
       err.disabled = true;
       err.textContent = "Mistakes logged";
@@ -1584,11 +1661,12 @@ function checkHoren(it) {
         if (chosen !== GoetheQuiz.answerIndex(q)) {
           const alreadyLogged = state.user.mistakes.some((m) => m.day === currentRunner.day.day_id && m.item === (q.item ?? i));
           state.user.mistakes = state.user.mistakes.filter((m) => !(m.day === currentRunner.day.day_id && m.item === (q.item ?? i)));
-          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[GoetheQuiz.answerIndex(q)] });
+          state.user.mistakes.push({ day: currentRunner.day.day_id, item: q.item ?? i, q: q.q, chosen: q.options[chosen] || "?", correct: q.options[GoetheQuiz.answerIndex(q)], ...(alreadyLogged ? { review: dueAfterMistake() } : {}) });
           if (!alreadyLogged) state.user.errorTags["H\u00f6ren detail"] = (state.user.errorTags["H\u00f6ren detail"] || 0) + 1;
         }
       });
       saveUser();
+      renderReviewSummary();
       renderDrill();
       err.disabled = true;
       err.textContent = "Mistakes logged";
@@ -1891,6 +1969,15 @@ function mergeImport(imp) {
   };
   mergeList("journal", (e) => JSON.stringify([e.day, e.text]));
   mergeList("mistakes", (e) => JSON.stringify([e.day, e.item, e.q]));
+  if (Array.isArray(imp.mistakes)) {
+    const incoming = new Map(imp.mistakes.filter(e => e && typeof e === "object")
+      .map(e => [JSON.stringify([e.day, e.item, e.q]), e]));
+    state.user.mistakes = (state.user.mistakes || []).map(e => {
+      const other = incoming.get(JSON.stringify([e.day, e.item, e.q]));
+      return other?.review?.reviewedAt && other.review.reviewedAt > (e.review?.reviewedAt || "")
+        ? { ...e, review: other.review } : e;
+    });
+  }
   ["practiced", "clinicDone", "clinicWrong"].forEach((key) => {
     if (Array.isArray(imp[key])) state.user[key] = [...new Set([...(state.user[key] || []), ...imp[key]])];
   });
@@ -2104,6 +2191,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 document.addEventListener("DOMContentLoaded", () => {
+  $("#btnTodayReview").onclick = () => openReview((state.user.mistakes || []).some(m => reviewDue(m)) ? "due" : "scheduled");
   $$("#energyBar button").forEach(button => { button.disabled = true; });
   const route = readStudioRoute();
   routeReady = true;
@@ -2133,6 +2221,12 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   });
 });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    renderReviewSummary();
+    if ($("#view-drill").classList.contains("active")) renderDrill();
+  }
+});
 window.addEventListener("popstate", () => {
   if (routeReady && state.daysIndex.length) restoreStudioRoute();
 });
@@ -2148,6 +2242,7 @@ window.addEventListener("storage", (event) => {
     document.documentElement.setAttribute("data-theme", state.user.theme === "dark" ? "dark" : "light");
     syncThemeUI(false);
     syncHubRate();
+    renderReviewSummary();
     const view = $(".view.active")?.id;
     if (view === "view-today") renderToday();
     if (view === "view-roadmap") renderRoadmap();

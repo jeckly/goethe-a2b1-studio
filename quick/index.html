@@ -25,6 +25,9 @@
     <h2><span class="kicker">5-Minute Quick</span> <span id="quickDate"></span></h2>
     <div id="quickDayBadge">D&mdash;</div>
     <p id="quickScheduleHint" class="subtle"></p>
+    <label for="quickDaySelect" class="subtle">Practice a different day</label>
+    <select id="quickDaySelect" class="quick-day-select" disabled></select>
+    <p class="subtle"><a id="quickStudioLink" href="/">Open this day in Full Studio</a></p>
 
     <!-- Step 1: Quick German item -->
     <div class="card step">
@@ -50,15 +53,16 @@
       <p id="quickSaveStatus" class="subtle" role="status"></p>
       <button class="btn outline small" id="btnSaveSentence">Save sentence to journal</button>
       <div class="keypad">
-        <button class="btn" data-char="\u00e4">&#228;</button>
-        <button class="btn" data-char="\u00f6">&#246;</button>
-        <button class="btn" data-char="\u00fc">&#252;</button>
-        <button class="btn" data-char="\u00df">&#223;</button>
+        <button class="btn" data-char="&#228;">&#228;</button>
+        <button class="btn" data-char="&#246;">&#246;</button>
+        <button class="btn" data-char="&#252;">&#252;</button>
+        <button class="btn" data-char="&#223;">&#223;</button>
       </div>
     </div>
 
     <div class="win-wrap">
       <button class="btn primary" id="btnWinDone">Mark 5-Min Win Done &#10003;</button>
+      <button class="btn outline hidden" id="btnQuickNext">Continue</button>
     </div>
     <div id="quickToast" class="toast"></div>
   </section>

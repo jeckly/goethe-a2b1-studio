@@ -109,20 +109,23 @@ function computeDayId(totalDays) {
 }
 
 /* ---------------- load data ---------------- */
+async function fetchJson(path) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(path, { cache: "no-cache", signal: controller.signal });
+    if (!response.ok) throw new Error("HTTP " + response.status + " " + path);
+    return await response.json();
+  } finally { clearTimeout(timer); }
+}
 async function loadDaysIndex() {
-  const r = await fetch("/data/days_index.json", { cache: "no-cache" });
-  if (!r.ok) throw new Error("days_index.json fetch failed");
-  return r.json();
+  return fetchJson("/data/days_index.json");
 }
 async function loadWeek(w) {
-  const r = await fetch(`/data/week_${String(w).padStart(2, "0")}.json`, { cache: "no-cache" });
-  if (!r.ok) throw new Error("week fetch failed");
-  return r.json();
+  return fetchJson(`/data/week_${String(w).padStart(2, "0")}.json`);
 }
 async function loadBridges() {
-  const r = await fetch("/data/bridge_library.json", { cache: "no-cache" });
-  if (!r.ok) throw new Error("bridge_library.json fetch failed");
-  return r.json();
+  return fetchJson("/data/bridge_library.json");
 }
 
 /* ---------------- render ---------------- */
@@ -146,11 +149,11 @@ function renderStep1() {
     html += `<div class="exam-text">${esc(text.slice(0, 180))}${text.length > 180 ? " …" : ""}</div>`;
     if (it.questions?.length) {
       const q = it.questions[0];
-      html += `<div class="options mt-8"><div class="option"><span class="label">${esc(q.q)}</span>`;
+      html += `<div class="options mt-8"><fieldset class="quick-question"><legend>${esc(q.q)}</legend>`;
       q.options.forEach((opt, j) => {
         html += `<label class="opt-row"><input type="radio" name="q0" value="${j}" class="radio-accent"><span>${esc(opt)}</span></label>`;
       });
-      html += `</div></div>`;
+      html += `</fieldset></div>`;
       state.dayPayload._quickCorrect = GoetheQuiz.answerIndex(q);
       state.dayPayload._quickExplanation = q.explanation;
       state.dayPayload._quickOptions = q.options;
@@ -163,11 +166,11 @@ function renderStep1() {
         <div id="quickTranscript" class="listen-transcript hidden" lang="de"></div></div>`;
     if (it.questions?.length) {
       const q = it.questions[0];
-      html += `<div class="options mt-8"><div class="option"><span class="label">${esc(q.q)}</span>`;
+      html += `<div class="options mt-8"><fieldset class="quick-question"><legend>${esc(q.q)}</legend>`;
       q.options.forEach((opt, j) => {
         html += `<label class="opt-row"><input type="radio" name="q0" value="${j}" class="radio-accent"><span>${esc(opt)}</span></label>`;
       });
-      html += `</div></div>`;
+      html += `</fieldset></div>`;
       state.dayPayload._quickCorrect = GoetheQuiz.answerIndex(q);
       state.dayPayload._quickExplanation = q.explanation;
       state.dayPayload._quickOptions = q.options;
@@ -262,6 +265,21 @@ function saveQuickSentence() {
 $("#btnSaveSentence").onclick = saveQuickSentence;
 
 /* ---------------- mark win done ---------------- */
+function showNextQuickDay() {
+  const button = $("#btnQuickNext");
+  const days = state.daysIndex || [];
+  const pos = days.findIndex(day => day.day_id === state.dayId);
+  const next = [...days.slice(pos + 1), ...days.slice(0, pos + 1)]
+    .find(day => !(state.user.done || {})[day.day_id]);
+  button.classList.toggle("hidden", !next);
+  if (!next) return;
+  button.textContent = "Continue to " + next.day_id;
+  button.onclick = () => {
+    const url = new URL(location.href);
+    url.searchParams.set("day", next.day_id);
+    location.href = url.href;
+  };
+}
 $("#btnWinDone").onclick = () => {
   if (!state.dayId) return;
   if (!state.user.done) state.user.done = {};
@@ -273,6 +291,7 @@ $("#btnWinDone").onclick = () => {
   toast("5-Min Win logged!");
   $("#btnWinDone").disabled = true;
   $("#btnWinDone").textContent = "Done ✓";
+  showNextQuickDay();
 };
 
 /* ---------------- init ---------------- */
@@ -280,6 +299,7 @@ async function init() {
   applyTheme();
   try {
     const idx = await loadDaysIndex();
+    state.daysIndex = idx;
     const scheduled = computeDayId(idx.length);
     state.dayId = scheduled;
     const done = state.user.done || {};
@@ -288,7 +308,27 @@ async function init() {
       const next = [...idx.slice(pos + 1), ...idx.slice(0, pos + 1)].find((day) => !done[day.day_id]);
       if (next) state.dayId = next.day_id;
     }
-    $("#quickScheduleHint").textContent = state.dayId !== scheduled
+    const suggested = state.dayId;
+    const requested = new URLSearchParams(location.search).get("day");
+    if (idx.some(day => day.day_id === requested)) state.dayId = requested;
+    const select = $("#quickDaySelect");
+    idx.forEach(day => {
+      const option = document.createElement("option");
+      option.value = day.day_id;
+      option.textContent = day.day_id + " · " + day.module + " · " + day.title + (done[day.day_id] ? " · Complete" : "");
+      select.appendChild(option);
+    });
+    select.value = state.dayId;
+    select.disabled = false;
+    select.onchange = () => {
+      const url = new URL(location.href);
+      url.searchParams.set("day", select.value);
+      location.href = url.href;
+    };
+    $("#quickStudioLink").href = "/?view=runner&day=" + encodeURIComponent(state.dayId);
+    $("#quickScheduleHint").textContent = state.dayId !== suggested
+      ? "Selected " + state.dayId + "."
+      : state.dayId !== scheduled
       ? scheduled + " is complete. Suggested next session: " + state.dayId + "."
       : done[scheduled] ? "Plan complete. Review your work in Full Studio." : "A short practice session for today.";
     const dayMeta = idx.find((d) => d.day_id === state.dayId);
@@ -300,11 +340,10 @@ async function init() {
 
     renderHeader();
     renderStep1();
-    try {
-      const bridges = await loadBridges();
+    loadBridges().then(bridges => {
       state.bridgeCards = bridges.cards || [];
-    } catch (err) { state.bridgeCards = []; }
-    renderBridge();
+      renderBridge();
+    }).catch(() => { state.bridgeCards = []; renderBridge(); });
     const area = $("#quickSentArea");
     const status = $("#quickSaveStatus");
     area.value = (state.user.quickDrafts || {})[state.dayId] || "";
@@ -317,10 +356,11 @@ async function init() {
     if (state.user.done && state.user.done[state.dayId]) {
       $("#btnWinDone").disabled = true;
       $("#btnWinDone").textContent = "Already complete";
+      showNextQuickDay();
     }
 
     // Keypad for sentence box
-    $$("#quickSentArea + .keypad .btn[data-char]").forEach((b) => {
+    $$(".keypad .btn[data-char]").forEach((b) => {
       b.onclick = () => {
         const area = $("#quickSentArea");
         const pos = area.selectionStart;

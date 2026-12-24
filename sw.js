@@ -3,7 +3,7 @@
    Cache version is refreshed by scripts/_bump.py after asset changes.
    ========================================================================== */
 "use strict";
-const CACHE_VERSION = "64897dc3";
+const CACHE_VERSION = "df1594b0";
 const CORE_CACHE = `goethe-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `goethe-runtime-${CACHE_VERSION}`;
 

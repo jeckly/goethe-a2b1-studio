@@ -60,7 +60,7 @@ h3 { font-size:0.95rem;display:flex;align-items:center;gap:6px;margin-bottom:8px
 .keypad { display:flex;gap:8px;margin-top:10px;flex-wrap:wrap; }
 .keypad .btn { width:48px;height:48px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);font-size:1.15rem;display:inline-flex;align-items:center;justify-content:center; min-height:48px; }
 .keypad .btn:hover { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
-.win-wrap { display:flex;justify-content:center; margin-top: 14px; }
+.win-wrap { display:flex;justify-content:center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .btn { display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border-radius:10px;font-weight:700;font-size:0.9rem;border:1px solid var(--border);background:var(--surface-2);white-space:nowrap; min-height: 44px; transition: background 0.15s; }
 .btn:hover { background: var(--surface-3); }
 .btn.primary { background:var(--primary);color:#fff;border-color:var(--primary); box-shadow: 0 4px 12px -4px var(--primary); }
@@ -75,6 +75,8 @@ h3 { font-size:0.95rem;display:flex;align-items:center;gap:6px;margin-bottom:8px
 .sep { color:var(--text-muted); }
 #offlineNote { margin-top:4px; }
 #quickDayBadge { display: inline-flex; align-items: center; gap: 6px; background: var(--primary-soft); color: var(--primary); font-size: 0.85rem; font-weight: 800; padding: 5px 12px; border-radius: var(--radius-pill); margin-bottom: 12px; }
+.quick-day-select { display: block; width: 100%; max-width: 38rem; min-height: 44px; margin: 6px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; }
+.quick-day-select:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
 
 .hidden { display: none !important; }
 .mt-2 { margin-top: 2px; }
@@ -87,6 +89,8 @@ h3 { font-size:0.95rem;display:flex;align-items:center;gap:6px;margin-bottom:8px
 .mt-24 { margin-top: 24px; }
 .options.mt-8 { margin-top: 8px; }
 .opt-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.quick-question { min-width: 0; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.quick-question legend { padding: 0 4px; font-weight: 700; }
 .radio-accent { accent-color: var(--primary); }
 .list-plain { margin: 4px 0 0 18px; }
 .li-tight { margin: 3px 0; }

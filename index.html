@@ -67,6 +67,11 @@
         <div class="countdown hidden" id="countdownEl"></div>
       </div>
       <div class="week-strip" id="weekStrip"></div>
+      <div class="card mt-12 hidden" id="todayReviewCard">
+        <h3>Review mistakes</h3>
+        <p class="subtle" id="todayReviewSummary" role="status"></p>
+        <button class="btn outline mt-8" id="btnTodayReview">Open review queue</button>
+      </div>
       <div class="card mt-12">
         <h3>Listening practice</h3>
         <p class="subtle">Choose a Hören lesson, repeat lines, and review your answers.</p>
@@ -116,7 +121,14 @@
       <h2><span class="kicker">Drill</span> Fix Weak Spots</h2>
       <button class="btn outline mt-8" id="btnDrillListening" disabled>Open listening practice</button>
       <input type="search" class="search-box" id="drillSearch" aria-label="Search phrases, mistakes and journal" placeholder="Search phrases, mistakes or journal&hellip;">
-      <h3 class="h3-gap">Retry Mistakes Queue</h3>
+      <h3 class="h3-gap" id="reviewHeading" tabindex="-1">Retry Mistakes Queue</h3>
+      <p class="subtle">Recall the answer before opening it. Choose how well you remembered to schedule another review.</p>
+      <div class="filters" id="reviewFilters" role="group" aria-label="Filter mistake reviews">
+        <button class="filter active" data-review-filter="due" aria-pressed="true">Due now</button>
+        <button class="filter" data-review-filter="scheduled" aria-pressed="false">Scheduled</button>
+        <button class="filter" data-review-filter="all" aria-pressed="false">All</button>
+      </div>
+      <p class="subtle" id="reviewCount" role="status"></p>
       <div id="mistakesList" class="card-list"></div>
       <h3 class="h3-gap-lg">German &harr; English Bridge</h3>
       <p class="subtle" id="bridgeResultsCount" role="status"></p>

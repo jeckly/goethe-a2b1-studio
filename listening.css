@@ -17,5 +17,6 @@
 .dictation-target span { padding: 2px 3px; border-radius: 4px; }
 .word-match { background: var(--primary-soft); }
 .word-missing { text-decoration: underline; text-decoration-style: dotted; background: var(--accent-soft); }
+.word-extra { text-decoration: underline; text-decoration-style: dashed; background: var(--accent-soft); }
 .listen-buttons .active { border-color: var(--primary); color: var(--primary); }
 .listen-controls .btn:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }

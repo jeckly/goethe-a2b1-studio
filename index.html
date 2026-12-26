@@ -67,6 +67,11 @@
         <div class="countdown hidden" id="countdownEl"></div>
       </div>
       <div class="week-strip" id="weekStrip"></div>
+      <div class="card mt-12 hidden" id="todayDraftRecovery">
+        <h3>Draft versions to review</h3>
+        <p class="subtle">Choose a saved version before continuing these days.</p>
+        <div class="flex-row" id="todayDraftRecoveryDays"></div>
+      </div>
       <div class="card mt-12 hidden" id="todayReviewCard">
         <h3>Review mistakes</h3>
         <p class="subtle" id="todayReviewSummary" role="status"></p>
@@ -142,6 +147,7 @@
       <h2><span class="kicker">Progress</span> Readiness &amp; Errors</h2>
       <p class="subtle" id="progressSummary" role="status"></p>
       <div class="card mt-12" id="assessmentSummary"></div>
+      <div class="card mt-12" id="quizFocus"></div>
       <div class="stat-grid" id="progressStats"></div>
       <div class="chart-wrap"><h4>Module Completion</h4><div id="chartModules"></div></div>
       <div class="chart-wrap"><h4>Error Tag Heatmap</h4><div id="chartErrors"></div></div>
@@ -225,6 +231,21 @@
         <h2 id="runnerTitle">Day</h2>
       </div>
       <div class="runner-meta" id="runnerMeta"></div>
+        <div id="draftRecoveryPanel" class="card banner warn hidden" role="alert">
+          <div>
+            <b>Draft versions need review</b>
+            <p class="subtle">Choose which saved version to open before editing.</p>
+            <details>
+              <summary>Compare versions</summary>
+              <p class="subtle">Latest saved version</p><pre class="draft-preview" id="latestDraftPreview"></pre>
+              <p class="subtle">Previous version from this tab</p><pre class="draft-preview" id="previousDraftPreview"></pre>
+            </details>
+          </div>
+          <div class="flex-row">
+            <button class="btn outline small" id="btnUseLatestDraft">Use latest saved version</button>
+            <button class="btn outline small" id="btnRestoreDraft">Restore this tab's version</button>
+          </div>
+        </div>
       <p class="runner-instructions" id="runnerInstructions"></p>
       <div class="session-mode card">
         <div class="session-mode-options" role="group" aria-label="Session length">

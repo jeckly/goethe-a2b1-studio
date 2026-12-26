@@ -76,6 +76,7 @@ async function copyText(text, host = $("#runnerBody")) {
   }
 }
 let runnerReturnView = "today";
+let lastReviewKey = null;
 let lastOpenedDay = null;
 let openRequest = 0;
 let stopRunnerActivity = () => {};
@@ -134,6 +135,7 @@ const showView = (id, options = {}) => {
   if (id === "today" && state.daysIndex.length) renderToday();
   if (id === "roadmap" && state.daysIndex.length) renderRoadmap();
   if (id === "drill" && state.daysIndex.length) renderDrill();
+  if (id === "progress" && state.daysIndex.length) renderProgress();
   if (id === "listening") renderListeningPractice();
   if (options.route !== false && id !== "runner" && previous !== `view-${id}`) {
     writeStudioRoute(id, null, { replace: options.replace, previousView: previous?.replace("view-", "") });
@@ -147,6 +149,11 @@ const showView = (id, options = {}) => {
     if (previous === "view-runner" && ["roadmap", "listening"].includes(id) && lastOpenedDay) {
       const row = $(`#view-${id} [data-day-id="${lastOpenedDay}"]`);
       if (row) row.focus();
+    }
+    if (previous === "view-runner" && id === "drill" && lastReviewKey) {
+      const card = $$("#mistakesList [data-review-key]").find(el => el.dataset.reviewKey === lastReviewKey);
+      (card?.querySelector("button") || $("#reviewHeading"))?.focus();
+      lastReviewKey = null;
     }
   }
 };
@@ -261,6 +268,17 @@ function getBridgeLibrary() {
 }
 function renderToday() {
   renderReviewSummary();
+  const recoveryDays = state.daysIndex.filter(day => state.user.draftRecovery?.[day.day_id]?.draft);
+  $("#todayDraftRecovery").classList.toggle("hidden", !recoveryDays.length);
+  const recoveryList = $("#todayDraftRecoveryDays");
+  recoveryList.replaceChildren();
+  recoveryDays.forEach(day => {
+    const button = document.createElement("button");
+    button.className = "btn outline small";
+    button.textContent = day.day_id + " · " + day.title;
+    button.onclick = () => openDay(day.day_id);
+    recoveryList.appendChild(button);
+  });
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const start = new Date(2026, 11, 21); // D01 date
@@ -659,6 +677,7 @@ async function renderDrill() {
     const append = (m) => {
       const el = document.createElement("div");
       el.className = "card card-small";
+      el.dataset.reviewKey = JSON.stringify([m.day, m.item, m.q]);
       el.innerHTML = '<div class="mistake-day">' + esc(m.day) + '</div>' +
         '<div class="mistake-q">' + esc(m.q) + '</div>' +
         (reviewDue(m) ? "" : '<p class="subtle">Next review: ' + esc(new Date(m.review.dueAt).toLocaleString()) + '</p>') +
@@ -666,8 +685,11 @@ async function renderDrill() {
       const actions = document.createElement("div");
       actions.className = "flex-row mt-8";
       const open = document.createElement("button");
-      open.className = "btn outline small"; open.textContent = "Open day";
-      open.onclick = () => openDay(m.day);
+      open.className = "btn outline small"; open.textContent = "Open question";
+      open.onclick = () => {
+        lastReviewKey = el.dataset.reviewKey;
+        openDay(m.day, undefined, { focusItem: m.item });
+      };
       actions.appendChild(open);
       [ ["Again soon", false], ["Remembered", true] ].forEach(([label, remembered]) => {
         const button = document.createElement("button");
@@ -880,6 +902,7 @@ async function renderProgress() {
       : "Complete all questions in a reading or listening quiz to record a score."}</p>
     <button class="btn outline small mt-8" id="btnReviewMistakes">Review mistakes</button>`;
   $("#btnReviewMistakes").onclick = () => openReview("due");
+  renderQuizFocus();
 
   // module bars
   modOrder.forEach((m) => {
@@ -948,9 +971,107 @@ async function renderProgress() {
     <p class="subtle gate-note">B1 Studio integration is paused until A2 milestones are complete. No external links are opened.</p>
   `;
 }
+function renderQuizFocus() {
+  const host = $("#quizFocus");
+  if (!host) return;
+  host.replaceChildren();
+  const heading = document.createElement("h3");
+  heading.textContent = "Quiz practice focus";
+  host.appendChild(heading);
+  const scored = state.daysIndex.flatMap(day => {
+    if (!["Lesen", "Hören"].includes(day.module)) return [];
+    const entry = state.user.assessments?.[day.day_id];
+    const score = entry?.last && entry.last.total > 0 && entry.last.answered === entry.last.total ? entry.last : entry?.best;
+    if (!score || !Number.isFinite(score.total) || score.total <= 0 ||
+        !Number.isFinite(score.correct) || score.correct < 0 || score.correct > score.total) return [];
+    return [{ day, score, ratio: score.correct / score.total }];
+  });
+  const summary = document.createElement("p");
+  summary.className = "subtle";
+  summary.textContent = scored.length
+    ? "Based on the latest complete quiz per lesson, using the best saved score when no latest complete score is available."
+    : "Complete a reading or listening quiz to see suggested practice here.";
+  host.appendChild(summary);
+  if (!scored.length) return;
+  ["Lesen", "Hören"].forEach(module => {
+    const group = scored.filter(item => item.day.module === module);
+    if (!group.length) return;
+    const correct = group.reduce((n, item) => n + item.score.correct, 0);
+    const total = group.reduce((n, item) => n + item.score.total, 0);
+    const row = document.createElement("p");
+    row.className = "subtle";
+    row.textContent = module + " · " + correct + "/" + total + " answers · " + group.length + " quizzes";
+    host.appendChild(row);
+  });
+  const weak = scored.filter(item => item.ratio < 1)
+    .sort((a, b) => a.ratio - b.ratio || String(b.score.ts || "").localeCompare(String(a.score.ts || "")));
+  if (!weak.length) {
+    const note = document.createElement("p");
+    note.className = "subtle"; note.textContent = "No missed answers in the saved complete scores.";
+    host.appendChild(note);
+    return;
+  }
+  const label = document.createElement("p");
+  label.className = "subtle"; label.textContent = "Suggested lessons to revisit";
+  host.appendChild(label);
+  const actions = document.createElement("div");
+  actions.className = "flex-row";
+  weak.slice(0, 3).forEach(({ day, score }) => {
+    const button = document.createElement("button");
+    button.className = "btn outline small";
+    button.textContent = day.day_id + " · " + day.module + " · " + score.correct + "/" + score.total;
+    button.onclick = () => openDay(day.day_id);
+    actions.appendChild(button);
+  });
+  host.appendChild(actions);
+}
 
 /* ---------------- Day Runner ---------------- */
 let currentRunner = null;
+let runnerDraftSnapshot = null;
+let runnerDraftConflict = false;
+const cloneDraft = draft => draft ? JSON.parse(JSON.stringify(draft)) : null;
+function showDraftRecovery() {
+  if (!currentRunner) return;
+  const id = currentRunner.day.day_id;
+  const recovery = state.user.draftRecovery?.[id];
+  runnerDraftConflict = runnerDraftConflict || !!recovery;
+  const panel = $("#draftRecoveryPanel");
+  panel.classList.toggle("hidden", !runnerDraftConflict);
+  if (!runnerDraftConflict) return;
+  const preview = draft => {
+    if (!draft) return "No saved draft";
+    const parts = [draft.text || "", ...Object.entries(draft.fields || {}).map(([key, value]) => key + ": " + value),
+      ...Object.entries(draft.choices || {}).map(([key, value]) => key + ": " + value),
+      ...Object.entries(draft.checks || {}).filter(([, checked]) => checked).map(([key]) => key + ": checked")];
+    return parts.filter(Boolean).join("\n") || "Empty draft";
+  };
+  $("#latestDraftPreview").textContent = preview(state.user.drafts?.[id]);
+  $("#previousDraftPreview").textContent = preview(recovery?.draft);
+  $("#btnRestoreDraft").disabled = !recovery?.draft;
+  $$("#writeArea, #speakNotes, #runnerBody input[type=radio], #view-runner [data-draft-field], #view-runner [data-draft-check], #runnerBody .keypad button").forEach(field => {
+    if (field.tagName === "TEXTAREA") field.readOnly = true;
+    else field.disabled = true;
+  });
+  $("#btnMarkDone").disabled = true;
+  $("#btnMarkLazy").disabled = true;
+  $$("#btnCheckHoren, #btnCheckLesen").forEach(button => { button.disabled = true; });
+}
+function resolveDraftRecovery(restore) {
+  if (!currentRunner) return;
+  const id = currentRunner.day.day_id, mode = currentRunner.mode;
+  const recovery = state.user.draftRecovery?.[id];
+  if (restore && !recovery?.draft) return;
+  if (restore) {
+    if (!state.user.drafts) state.user.drafts = {};
+    state.user.drafts[id] = { ...cloneDraft(recovery.draft), updatedAt: new Date().toISOString() };
+  }
+  if (state.user.draftRecovery) delete state.user.draftRecovery[id];
+  saveUser();
+  openDay(id, mode, { route: false });
+}
+$("#btnUseLatestDraft").onclick = () => resolveDraftRecovery(false);
+$("#btnRestoreDraft").onclick = () => resolveDraftRecovery(true);
 function showRunnerError(err, dayId, mode) {
   $("#runnerActions").classList.add("hidden");
   $("#runnerTheory").classList.add("hidden");
@@ -972,6 +1093,12 @@ function showRunnerError(err, dayId, mode) {
   if (b) b.onclick = () => showView(runnerReturnView);
 }
 function openDay(dayId, requestedMode, navigation = {}) {
+  if (navigation.focusItem === undefined) lastReviewKey = null;
+  runnerDraftConflict = false;
+  runnerDraftSnapshot = null;
+  $("#draftRecoveryPanel").classList.add("hidden");
+  $("#btnMarkDone").disabled = false;
+  $("#btnMarkLazy").disabled = false;
   lastOpenedDay = /^D\d{2}$/.test(dayId || "") ? dayId : null;
   const active = $(".view.active")?.id?.replace("view-", "");
   if (navigation.returnView) runnerReturnView = navigation.returnView;
@@ -1009,6 +1136,13 @@ function openDay(dayId, requestedMode, navigation = {}) {
       bindRunnerDraft(dayId);
       renderCompletionControls();
       $("#runnerActions").classList.remove("hidden");
+      if (navigation.focusItem !== undefined && navigation.focusItem !== null) {
+        const question = $$("#runnerBody [data-question-item]").find(el => el.dataset.questionItem === String(navigation.focusItem));
+        if (question) {
+          question.scrollIntoView({ block: "center" });
+          question.querySelector("input")?.focus({ preventScroll: true });
+        }
+      }
     }
     catch (err) { console.error(err); showRunnerError(err, dayId, requestedMode); }
   }).catch((err) => {
@@ -1051,6 +1185,7 @@ function bindRunnerDraft(dayId) {
   const runner = $("#view-runner");
   const status = $("#runnerSaveStatus");
   const draft = (state.user.drafts || {})[dayId] || {};
+  runnerDraftSnapshot = cloneDraft((state.user.drafts || {})[dayId]);
   const area = body.querySelector("#writeArea, #speakNotes");
   if (area) {
     area.value = draft.text || "";
@@ -1066,6 +1201,7 @@ function bindRunnerDraft(dayId) {
     if (draft.choices && draft.choices[input.name] === input.value) input.checked = true;
   });
   const persist = () => {
+    if (runnerDraftConflict) return;
     if (!state.user.drafts) state.user.drafts = {};
     const choices = {};
     body.querySelectorAll('input[type="radio"]:checked').forEach((input) => {
@@ -1079,13 +1215,34 @@ function bindRunnerDraft(dayId) {
       checks[check.dataset.draftCheck] = check.checked;
     });
     state.user.drafts[dayId] = { text: area ? area.value : "", choices, fields, checks, updatedAt: new Date().toISOString() };
+    runnerDraftSnapshot = cloneDraft(state.user.drafts[dayId]);
     status.textContent = saveUser() ? "Draft saved on this device." : "Draft is available for this session only.";
   };
   if (area) area.addEventListener("input", persist);
   runner.querySelectorAll("[data-draft-field]").forEach((field) => field.addEventListener("input", persist));
   runner.querySelectorAll("[data-draft-check]").forEach((check) => check.addEventListener("change", persist));
+  runner.querySelectorAll("[data-self-check]").forEach(check => check.addEventListener("change", syncSelfCheck));
+  syncSelfCheck();
   body.querySelectorAll('input[type="radio"]').forEach((input) => input.addEventListener("change", persist));
   if (draft.updatedAt) status.textContent = "Saved draft restored.";
+  showDraftRecovery();
+}
+function selfCheckMarkup(prefix, items) {
+  return `<details class="card mt-12 self-check">
+    <summary>Self-check before finishing</summary>
+    <p class="subtle">Use these checks to review your own work. Your selections are saved with this day.</p>
+    ${items.map((item, i) => `<label class="checklist-row">
+      <input type="checkbox" data-draft-check="${prefix}${i}" data-self-check><span>${esc(item)}</span>
+    </label>`).join("")}
+    <p class="subtle" data-self-check-status role="status"></p>
+  </details>`;
+}
+function syncSelfCheck() {
+  $$("#view-runner .self-check").forEach(panel => {
+    const checks = [...panel.querySelectorAll("[data-self-check]")];
+    panel.querySelector("[data-self-check-status]").textContent =
+      checks.filter(check => check.checked).length + " of " + checks.length + " checks complete";
+  });
 }
 function getWeekOf(dayId) {
   const d = state.daysIndex.find((x) => x.day_id === dayId);
@@ -1201,6 +1358,7 @@ function renderLesen(body, d) {
   (it.questions || []).forEach((q, i) => {
     const o = document.createElement("fieldset");
     o.className = "listen-question";
+    o.dataset.questionItem = String(q.item ?? i);
     o.innerHTML = `<legend class="label">${i + 1}. ${esc(q.q)}</legend>`;
     q.options.forEach((opt, j) => {
       const lab = document.createElement("label");
@@ -1245,6 +1403,11 @@ function renderHoren(body, d) {
     <p class="subtle">Choose a line, listen, and type what you hear. Compare when you are ready.</p>
     <label class="field-label" for="dictationLine">Dialogue line</label>
     <select id="dictationLine"></select>
+    <div class="flex-row mt-8">
+      <button class="btn outline small" id="dictationPrev">Previous line</button>
+      <button class="btn outline small" id="dictationNext">Next line</button>
+    </div>
+    <p class="subtle" id="dictationProgress" role="status"></p>
     <button class="btn outline mt-8" id="dictationPlay">Play selected line</button>
     <label class="field-label" for="dictationText">What you heard</label>
     <textarea class="write-area" id="dictationText" maxlength="2000" lang="de"></textarea>
@@ -1268,6 +1431,7 @@ function renderHoren(body, d) {
   (it.questions || []).forEach((q, i) => {
     const o = document.createElement("fieldset");
     o.className = "listen-question";
+    o.dataset.questionItem = String(q.item ?? i);
     o.innerHTML = `<legend class="label">${i + 1}. ${esc(q.q)}</legend>`;
     (q.options || []).forEach((opt, j) => {
       const lab = document.createElement("label");
@@ -1303,13 +1467,13 @@ function compareDictation(expected, actual) {
       table[i][j] = a[i] === b[j] ? 1 + table[i + 1][j + 1] : Math.max(table[i + 1][j], table[i][j + 1]);
     }
   }
-  const matched = new Set();
+  const matched = new Set(), enteredMatched = new Set();
   for (let i = 0, j = 0; i < a.length && j < b.length;) {
-    if (a[i] === b[j]) { matched.add(i); i++; j++; }
+    if (a[i] === b[j]) { matched.add(i); enteredMatched.add(j); i++; j++; }
     else if (table[i + 1][j] >= table[i][j + 1]) i++;
     else j++;
   }
-  return { target, matched, extra: b.length - matched.size };
+  return { target, entered, matched, enteredMatched, extra: b.length - matched.size };
 }
 
 function mountDictation(transcript, player, dayId) {
@@ -1321,21 +1485,46 @@ function mountDictation(transcript, player, dayId) {
     option.value = index; option.textContent = "Line " + (index + 1) + (line.speaker ? " · " + line.speaker : "");
     select.appendChild(option);
   });
+  const savedLine = state.user.listenDictationPosition?.[dayId]?.line;
+  if (Number.isInteger(savedLine) && savedLine >= 0 && savedLine < lines.length) select.value = String(savedLine);
   const draft = () => (state.user.listenDictation || {})[dayId] || {};
+  const progress = () => {
+    const drafted = lines.filter((line, index) => (draft()[index]?.text || "").trim()).length;
+    $("#dictationProgress").textContent = drafted + " of " + lines.length + " lines drafted";
+    $("#dictationPrev").disabled = Number(select.value) <= 0;
+    $("#dictationNext").disabled = Number(select.value) >= lines.length - 1;
+  };
   const restore = () => {
     area.value = (draft()[select.value] || {}).text || "";
     result.innerHTML = ""; saveStatus.textContent = area.value ? "Saved draft restored." : "";
     compare.disabled = !area.value.trim();
+    progress();
   };
   $("#dictationPlay").disabled = !lines.length || !("speechSynthesis" in window);
   $("#dictationPlay").onclick = () => player.playLine(Number(select.value));
-  select.onchange = () => { player.stop(); restore(); };
+  select.onchange = () => {
+    player.stop();
+    if (!state.user.listenDictationPosition) state.user.listenDictationPosition = {};
+    state.user.listenDictationPosition[dayId] = { line: Number(select.value), updatedAt: new Date().toISOString() };
+    saveUser();
+    restore();
+  };
+  const move = (offset) => {
+    const next = Number(select.value) + offset;
+    if (next < 0 || next >= lines.length) return;
+    select.value = String(next);
+    select.dispatchEvent(new Event("change"));
+    area.focus();
+  };
+  $("#dictationPrev").onclick = () => move(-1);
+  $("#dictationNext").onclick = () => move(1);
   area.oninput = () => {
     if (!state.user.listenDictation) state.user.listenDictation = {};
     if (!state.user.listenDictation[dayId]) state.user.listenDictation[dayId] = {};
     state.user.listenDictation[dayId][select.value] = { text: area.value, updatedAt: new Date().toISOString() };
     saveStatus.textContent = saveUser() ? "Draft saved on this device." : "Draft is available for this session only.";
     result.innerHTML = ""; compare.disabled = !area.value.trim();
+    progress();
   };
   compare.onclick = () => {
     const line = lines[Number(select.value)];
@@ -1347,6 +1536,9 @@ function mountDictation(transcript, player, dayId) {
       ${comparison.extra} extra words. Case and punctuation are ignored.</p>
       <p class="dictation-target" lang="de">${comparison.target.map((word, i) =>
         `<span class="${comparison.matched.has(i) ? "word-match" : "word-missing"}">${esc(word)}</span>`).join(" ")}</p>
+      <p class="subtle">Your words · underlined words differ or appear out of order.</p>
+      <p class="dictation-target" lang="de">${comparison.entered.map((word, i) =>
+        `<span class="${comparison.enteredMatched.has(i) ? "word-match" : "word-extra"}">${esc(word)}</span>`).join(" ")}</p>
       <p class="listen-transcript" lang="de">${esc(line.text)}</p>`;
   };
   if (!lines.length) { select.disabled = area.disabled = compare.disabled = true; }
@@ -1414,6 +1606,12 @@ function renderSchreiben(body, d) {
     html += `<button class="btn" data-char="${esc(ch)}">${ch}</button>`;
   });
   html += `</div>`;
+  html += selfCheckMarkup("writingReview", [
+    ...(it.leitpunkte || []).map(point => "I addressed this point: " + point),
+    "I checked verb position and sentence endings.",
+    "I checked the register and greeting for the recipient.",
+    "I reread my answer for spelling and punctuation.",
+  ]);
   const answers = Array.isArray(sol.answer_key) ? sol.answer_key : [];
   const model = answers.find((a) => /model answer/i.test(a.item || ""))
     || answers.find((a) => !/weak/i.test(a.item || ""));
@@ -1499,6 +1697,11 @@ function renderSprechen(body, d) {
     </div></div>`;
   html += `<label class="field-label" for="speakNotes">Speaking notes (optional)</label>
     <textarea class="write-area" id="speakNotes" placeholder="Write keywords or a short reflection…"></textarea>`;
+  html += selfCheckMarkup("speakingReview", [
+    "I answered the prompts in my own words.",
+    "I used complete sentences and linked my ideas.",
+    "I checked my timing and noted one thing to improve.",
+  ]);
   html += `<div class="redemittel"><h4>Redemittel (useful phrases)</h4>`;
   (it.redemittel || []).forEach((r, i) => {
     html += `<button class="red-chip" data-phrase-index="${i}">${esc(r[0])}</button>`;
@@ -1689,9 +1892,11 @@ function recordAssessment(correct, total) {
   if (!state.user.assessments) state.user.assessments = {};
   const id = currentRunner.day.day_id;
   const old = state.user.assessments[id] || {};
+  if (old.last?.signature === signature) return;
   const attempt = {
     correct, total, answered: selected.length,
     threshold: currentRunner.day.solution?.pass_threshold || null,
+    signature,
     ts: new Date().toISOString(),
   };
   let best = old.best || null;
@@ -1723,7 +1928,7 @@ function reopenDay() {
   toast("Day reopened. Your drafts and journal are kept.");
 }
 function markDone(mode) {
-  if (!currentRunner) return;
+  if (!currentRunner || runnerDraftConflict) return;
   const day = currentRunner.day;
   if (state.user.done[day.day_id]) return;
   const area = $("#writeArea, #speakNotes");
@@ -1993,6 +2198,15 @@ function mergeImport(imp) {
       if (draft && (!old || (draft.updatedAt || "") > (old.updatedAt || ""))) state.user.drafts[day] = draft;
     });
   }
+  if (imp.draftRecovery && typeof imp.draftRecovery === "object") {
+    if (!state.user.draftRecovery) state.user.draftRecovery = {};
+    Object.entries(imp.draftRecovery).forEach(([day, recovery]) => {
+      const old = state.user.draftRecovery[day];
+      if (recovery?.draft && (!old || (recovery.updatedAt || "") > (old.updatedAt || ""))) {
+        state.user.draftRecovery[day] = recovery;
+      }
+    });
+  }
   if (imp.quickDrafts && typeof imp.quickDrafts === "object") {
     if (!state.user.quickDrafts) state.user.quickDrafts = {};
     Object.entries(imp.quickDrafts).forEach(([day, text]) => {
@@ -2015,6 +2229,14 @@ function mergeImport(imp) {
         const old = state.user.listenDictation[day][line];
         if (!old || (draft.updatedAt || "") > (old.updatedAt || "")) state.user.listenDictation[day][line] = draft;
       });
+    });
+  }
+  if (imp.listenDictationPosition && typeof imp.listenDictationPosition === "object") {
+    if (!state.user.listenDictationPosition) state.user.listenDictationPosition = {};
+    Object.entries(imp.listenDictationPosition).forEach(([day, position]) => {
+      const old = state.user.listenDictationPosition[day];
+      if (position && Number.isInteger(position.line) && position.line >= 0 &&
+          (!old || (position.updatedAt || "") > (old.updatedAt || ""))) state.user.listenDictationPosition[day] = position;
     });
   }
   if (imp.sessionModes && typeof imp.sessionModes === "object") {
@@ -2235,10 +2457,24 @@ window.addEventListener("storage", (event) => {
   try {
     const incoming = JSON.parse(event.newValue);
     if (!incoming || typeof incoming !== "object") return;
+    const activeDay = $("#view-runner").classList.contains("active") ? currentRunner?.day.day_id : null;
+    const changedDraft = activeDay && !runnerDraftConflict &&
+      JSON.stringify(runnerDraftSnapshot) !== JSON.stringify(incoming.drafts?.[activeDay] || null);
     state.user = {
       done: {}, mistakes: [], journal: [], errorTags: {}, practiced: [], drafts: {},
       theme: "light", voiceRate: 1, fontSize: 1, lastDay: null, ...incoming,
     };
+    if (changedDraft) {
+      runnerDraftConflict = true;
+      if (runnerDraftSnapshot && !state.user.draftRecovery?.[activeDay]) {
+        if (!state.user.draftRecovery) state.user.draftRecovery = {};
+        state.user.draftRecovery[activeDay] = {
+          draft: cloneDraft(runnerDraftSnapshot), updatedAt: new Date().toISOString(),
+        };
+        saveUser();
+      }
+    }
+    if (activeDay && (runnerDraftConflict || state.user.draftRecovery?.[activeDay])) showDraftRecovery();
     document.documentElement.setAttribute("data-theme", state.user.theme === "dark" ? "dark" : "light");
     syncThemeUI(false);
     syncHubRate();
